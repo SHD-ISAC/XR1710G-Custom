@@ -36,9 +36,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="xr1710g-dnsmasq-") as tmp:
         config = Path(tmp) / "dnsmasq.conf"
         basic = "domain-needed\nbogus-priv\ndhcp-range=192.0.2.100,192.0.2.150,255.255.255.0,12h\n"
+        hostsdir = Path(tmp) / "hosts"
+        hostsdir.mkdir()
+        (hostsdir / "lan").write_text("192.0.2.1 router.example.invalid\n")
+        basic += f"hostsdir={hostsdir}\n"
         config.write_text(basic)
         run("--test", f"--conf-file={config}")
-        print("PASS: basic DNS/DHCP configuration", flush=True)
+        print("PASS: basic DNS/DHCP configuration with watched hosts directory", flush=True)
 
         # Use the trust anchors actually installed by dnsmasq-full. A plain
         # dnsmasq image lacks this file as well as the DNSSEC feature.
@@ -53,7 +57,7 @@ def main():
         run("--test", f"--conf-file={config}")
         print("PASS: DNSSEC/DHCPv6/nftset/conntrack configuration", flush=True)
 
-    required = {"IPv6", "DHCP", "DHCPv6", "DNSSEC", "nftset", "conntrack", "auth", "TFTP"}
+    required = {"IPv6", "DHCP", "DHCPv6", "DNSSEC", "nftset", "conntrack", "auth", "TFTP", "inotify"}
     missing = required - set(options)
     if missing:
         raise RuntimeError("missing YYH-compatible features: " + ", ".join(sorted(missing)))
