@@ -39,6 +39,15 @@ regression cases. The exact failing boot was not logged.
 - mac80211 package release: 21
 - Target: `airoha/an7581`, `gemtek_xr1710g-ubi`
 
+## Verified build from November 30
+
+The [successful firmware build](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/46375184307) produced
+`r38768-e21b13ead7`. Both downloaded images passed independent checks.
+[Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/46375184307/artifacts/15358434444) before December 14, 2026 at 16:29:58
+China time. The [verification record](xr1710g-update-2026-11-30.md#verified-firmware-build)
+lists both SHA256 values, the flash layout and the services checked in
+the images. Physical-device results are still pending.
+
 ## Verified build from November 26
 
 Firmware `r38692-ec9021235b` passed its
