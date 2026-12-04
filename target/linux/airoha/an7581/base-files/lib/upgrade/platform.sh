@@ -17,6 +17,9 @@ gemtek_factory_valid() {
 	local vol="$1"
 	local off mac
 
+	# Some BusyBox hexdump versions wrap to offset zero when -s is
+	# exactly EOF. Prove the final MAC cell exists before decoding either.
+	[ "$(dd if="$vol" bs=512 skip=48 count=1 2>/dev/null | wc -c)" -ge 6 ] || return 1
 	[ "$(hexdump -v -n 2 -e '2/1 "%02x"' "$vol")" = "9079" ] || return 1
 
 	for off in $((0x5000)) $((0x6000)); do

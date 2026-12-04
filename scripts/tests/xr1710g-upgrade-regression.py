@@ -51,6 +51,9 @@ hexdump() {
 	file="$1"
 	[ "$file" != /dev/mtd51 ] || file="$WORK/vendor"
 	[ "$file" != /dev/ubi51_0 ] || file="$WORK/factory"
+	# Model the hexdump -s == EOF behavior observed on YYH's ARM BusyBox.
+	if [ "$file" = "$WORK/factory" ] && [ -e "$file" ] &&
+	   [ "$offset" != 0 ] && [ "$offset" = "$(wc -c < "$file")" ]; then offset=0; fi
 	bytes="$(od -An -v -j "$offset" -N "$length" -tx1 "$file" 2>/dev/null)" || return 1
 	set -- $bytes
 	if [ "$length" = 6 ]; then
@@ -87,6 +90,7 @@ def main():
     expected[0x8000:0x800B] = b"XR1710GTEST"
     cases = (
         ("preserve-valid", 0, "fit:test.itb"),
+        ("short-existing-boundary", 1, ""),
         ("rebuild-missing", 0, "create\nupdate\nfit:test.itb"),
         ("rebuild-empty", 0, "update\nfit:test.itb"),
         ("relocated-pair", 0, "create\nupdate\nfit:test.itb"),
@@ -145,6 +149,9 @@ def main():
             if name in ("preserve-valid", "check-valid"):
                 factory.write_bytes(expected)
                 vendor.unlink()  # Valid factory wins, even if vendor is unreadable.
+            if name == "short-existing-boundary":
+                factory.write_bytes(expected[:0x6000])
+                vendor.unlink()
             if name in ("rebuild-empty", "unexpected-volume-type"):
                 factory.touch()
             entry = "platform_check_image" if name == "fit-check-failure" or name.startswith("check-") else "platform_do_upgrade"
@@ -165,6 +172,8 @@ def main():
             if name in ("preserve-valid", "rebuild-missing", "rebuild-empty", "relocated-pair",
                         "crlf-and-ff", "prefer-pair", "unpaired-only", "check-valid"):
                 assert factory.read_bytes() == expected, name
+            elif name == "short-existing-boundary":
+                assert factory.read_bytes() == expected[:0x6000], name
             elif name == "readback-mismatch":
                 assert factory.read_bytes()[100] == ord("Z"), name
             elif name in ("write-failed", "unexpected-volume-type"):
