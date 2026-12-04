@@ -2,16 +2,7 @@
 
 # W1700K Fan Control RPC backend for LuCI
 
-# Dynamically find NCT7802 fan controller hwmon device
-find_nct7802() {
-	for hwmon in /sys/class/hwmon/hwmon*; do
-		if [ -f "$hwmon/name" ] && [ "$(cat "$hwmon/name" 2>/dev/null)" = "nct7802" ]; then
-			echo "$hwmon"
-			return
-		fi
-	done
-	echo "/sys/class/hwmon/hwmon5"  # fallback
-}
+. "$IPKG_INSTROOT/lib/functions/gemtek-fan.sh"
 
 # Dynamically find mt7996 WiFi hwmon devices
 find_mt7996_hwmon() {
@@ -47,7 +38,7 @@ find_phy_hwmon() {
 	echo ""
 }
 
-HWMON=$(find_nct7802)
+HWMON=$(gemtek_fan_find)
 
 read_temp() {
 	local file="$1"
@@ -76,9 +67,10 @@ get_status() {
 	# Read CPU temperature from thermal zone (AN7581 SoC die temp)
 	temp_cpu=$(read_temp "/sys/class/thermal/thermal_zone0/temp")
 
-	# Read temperatures from NCT7802 fan controller (hwmon5)
+	# Read temperatures from NCT7802 fan controller
 	# temp1 = board local (used by hardware fan curve), temp2 = external (disconnected), temp4 = external
-	temp_board=$(read_temp "${HWMON}/temp1_input")
+	temp_board=0
+	[ -z "$HWMON" ] || temp_board=$(read_temp "$HWMON/temp1_input")
 
 	# Read PHY temperatures from mt7530 DSA switch sensors (dynamic lookup)
 	local phy1_hwmon=$(find_phy_hwmon ":05")
@@ -87,9 +79,12 @@ get_status() {
 	temp_phy2=$([ -n "$phy2_hwmon" ] && read_temp "$phy2_hwmon/temp1_input" || echo 0)
 
 	# Read fan status
-	fan_rpm=$(read_value "${HWMON}/fan1_input")
-	fan_pwm=$(read_value "${HWMON}/pwm1")
-	fan_mode=$(read_value "${HWMON}/pwm1_enable")
+	fan_rpm=0 fan_pwm=0 fan_mode=-1
+	if [ -n "$HWMON" ]; then
+		fan_rpm=$(read_value "$HWMON/fan1_input")
+		fan_pwm=$(read_value "$HWMON/pwm1")
+		fan_mode=$(read_value "$HWMON/pwm1_enable")
+	fi
 
 	# Calculate percentage (0-255 -> 0-100)
 	fan_percentage=$((fan_pwm * 100 / 255))
@@ -173,6 +168,14 @@ get_all_curves() {
 	echo "$curves"
 }
 
+apply_saved_fan() {
+	if [ -n "$HWMON" ] && /etc/init.d/fan reload; then
+		echo '{"success":true}'
+	else
+		echo '{"success":false,"error":"Fan settings could not be applied"}'
+	fi
+}
+
 set_mode() {
 	local mode="$1"
 
@@ -180,8 +183,7 @@ set_mode() {
 		manual|auto)
 			uci set fan.settings.mode="$mode"
 			uci commit fan
-			/etc/init.d/fan reload
-			echo '{"success":true}'
+			apply_saved_fan
 			;;
 		*)
 			echo '{"success":false,"error":"Invalid mode"}'
@@ -196,8 +198,7 @@ set_manual_pwm() {
 	if [ "$pwm" -ge 0 ] && [ "$pwm" -le 255 ] 2>/dev/null; then
 		uci set fan.settings.manual_pwm="$pwm"
 		uci commit fan
-		/etc/init.d/fan reload
-		echo '{"success":true}'
+		apply_saved_fan
 	else
 		echo '{"success":false,"error":"Invalid PWM value (0-255)"}'
 	fi
@@ -210,8 +211,7 @@ set_preset() {
 		quiet|balanced|performance|custom)
 			uci set fan.settings.curve_preset="$preset"
 			uci commit fan
-			/etc/init.d/fan reload
-			echo '{"success":true}'
+			apply_saved_fan
 			;;
 		*)
 			echo '{"success":false,"error":"Invalid preset"}'
@@ -238,8 +238,7 @@ set_custom_curve() {
 		done
 		uci set fan.settings.curve_preset="custom"
 		uci commit fan
-		/etc/init.d/fan reload
-		echo '{"success":true}'
+		apply_saved_fan
 	else
 		echo '{"success":false,"error":"jsonfilter not available"}'
 	fi

@@ -95,6 +95,11 @@ jobs:
           set -o pipefail
           python3 scripts/tests/xr1710g-upgrade-regression.py 2>&1 | tee upgrade-regression.log
 
+      - name: Check XR1710G fan controller selection and failure handling
+        run: |
+          set -o pipefail
+          python3 scripts/tests/xr1710g-fan-regression.py 2>&1 | tee fan-regression.log
+
       - name: Check DHCPv6 route preferences and delegated prefixes
         run: |
           set -o pipefail
@@ -157,6 +162,7 @@ jobs:
             mac80211-patch-check.log
             mt76-patch-check.log
             upgrade-regression.log
+            fan-regression.log
             dhcpv6-routes.log
             dnsmasq-regression.log
             forward-path-regression.log

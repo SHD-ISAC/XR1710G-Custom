@@ -6,42 +6,34 @@
 START=99
 
 . "$IPKG_INSTROOT/lib/functions.sh"
+. "$IPKG_INSTROOT/lib/functions/gemtek-fan.sh"
 
-find_nct7802()
-{
-	for hwmon in /sys/class/hwmon/hwmon*; do
-		if [ -f "$hwmon/name" ] && [ "$(cat "$hwmon/name" 2>/dev/null)" = "nct7802" ]; then
-			echo "$hwmon"
-			return
-		fi
-	done
-	echo "/sys/class/hwmon/hwmon5" # fallback
-}
-
-boot()
-{
-	case $(board_name) in
-	gemtek,w1700k-ubi|gemtek,xr1710g-ubi)
-		hwmon=$(find_nct7802)
-
-		# Temporarily disable automatic fan control to configure curve
-		echo 1 > $hwmon/pwm1_enable
-
-		# Match trigger points from vendor firmware
-		echo 40000 > $hwmon/pwm1_auto_point1_temp
-		echo 50000 > $hwmon/pwm1_auto_point2_temp
-		echo 60000 > $hwmon/pwm1_auto_point3_temp
-		echo 70000 > $hwmon/pwm1_auto_point4_temp
-		echo 80000 > $hwmon/pwm1_auto_point5_temp
-
-		# Match fan speed from vendor firmware
-		echo 54  > $hwmon/pwm1_auto_point1_pwm
-		echo 69  > $hwmon/pwm1_auto_point2_pwm
-		echo 95  > $hwmon/pwm1_auto_point3_pwm
-		echo 199 > $hwmon/pwm1_auto_point4_pwm
-
-		# Re-enable automatic fan control
-		echo 2 > $hwmon/pwm1_enable
-		;;
+boot() {
+	local hwmon i value
+	case "$(board_name)" in
+	gemtek,w1700k-ubi|gemtek,xr1710g-ubi) ;;
+	*) return 0 ;;
 	esac
+	hwmon="$(gemtek_fan_find)" || {
+		logger -t airoha_fan "NCT7802 not found; leaving fan unchanged"
+		return 0
+	}
+
+	gemtek_fan_write "$hwmon" pwm1_enable 1 || return 1
+	# Keep the vendor trigger temperatures and fan speeds.
+	i=1
+	for value in 40000 50000 60000 70000 80000; do
+		gemtek_fan_write "$hwmon" "pwm1_auto_point${i}_temp" "$value" || {
+			gemtek_fan_restore "$hwmon"; return 1
+		}
+		i=$((i + 1))
+	done
+	i=1
+	for value in 54 69 95 199; do
+		gemtek_fan_write "$hwmon" "pwm1_auto_point${i}_pwm" "$value" || {
+			gemtek_fan_restore "$hwmon"; return 1
+		}
+		i=$((i + 1))
+	done
+	gemtek_fan_restore "$hwmon"
 }

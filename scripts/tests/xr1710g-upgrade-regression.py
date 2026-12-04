@@ -14,18 +14,26 @@ nand_find_volume() {
 	[ "$1" = ubi51 ] && [ "$2" = factory ] && [ -e "$WORK/factory" ] && echo ubi51_0
 }
 find_mtd_index() { [ "$1" = vendor ] && echo 51; }
-fit_check_image() { echo "check:$1"; return 7; }
+fit_check_image() { echo "check:$1"; return "$FIT_RC"; }
 fit_do_upgrade() { echo "fit:$1"; }
 nand_do_upgrade() { echo "nand:$1"; }
 v() { :; }
 cat() {
-	if [ "$1" = /sys/class/mtd/mtd51/erasesize ]; then echo 131072
-	else command cat "$@"; fi
+	case "$1" in
+	/sys/class/mtd/mtd51/erasesize) echo "$ERASE" ;;
+	/sys/class/mtd/mtd51/size) echo "$SIZE" ;;
+	/sys/class/ubi/ubi51/avail_eraseblocks) echo "$FREE" ;;
+	/sys/class/ubi/ubi51_0/type) echo "$TYPE" ;;
+	/sys/class/ubi/ubi51_0/reserved_ebs) echo 1 ;;
+	/sys/class/ubi/ubi51_0/usable_eb_size) echo 126976 ;;
+	*) command cat "$@" ;;
+	esac
 }
 dd() {
 	local i args=("$@")
 	for i in "${!args[@]}"; do
 		[ "${args[i]}" != if=/dev/mtd51 ] || args[i]="if=$WORK/vendor"
+		[ "${args[i]}" != if=/dev/ubi51_0 ] || args[i]="if=$WORK/factory"
 	done
 	command dd "${args[@]}"
 }
@@ -59,7 +67,8 @@ ubimkvol() {
 ubiupdatevol() {
 	[ "$1" = /dev/ubi51_0 ] || return 6
 	echo update
-	[ "$WRITE_FAIL" = 0 ] && cp "$2" "$WORK/factory"
+	[ "$WRITE_FAIL" = 0 ] && cp "$2" "$WORK/factory" || return 1
+	if [ "$CORRUPT" = 1 ]; then printf Z | command dd of="$WORK/factory" bs=1 seek=100 conv=notrunc status=none; fi
 }
 source "$PLATFORM"
 "$ENTRY" test.itb
@@ -80,6 +89,16 @@ def main():
         ("preserve-valid", 0, "fit:test.itb"),
         ("rebuild-missing", 0, "create\nupdate\nfit:test.itb"),
         ("rebuild-empty", 0, "update\nfit:test.itb"),
+        ("relocated-pair", 0, "create\nupdate\nfit:test.itb"),
+        ("crlf-and-ff", 0, "create\nupdate\nfit:test.itb"),
+        ("prefer-pair", 0, "create\nupdate\nfit:test.itb"),
+        ("unpaired-only", 0, "create\nupdate\nfit:test.itb"),
+        ("two-dsds", 1, ""), ("two-unpaired", 1, ""), ("duplicate-field", 1, ""),
+        ("bad-geometry", 1, ""), ("wrong-vendor-size", 1, ""),
+        ("unexpected-volume-type", 1, ""), ("full-ubi", 1, ""),
+        ("readback-mismatch", 1, "create\nupdate"),
+        ("check-valid", 0, "check:test.itb"), ("check-rebuildable", 0, "check:test.itb"),
+        ("check-ambiguous", 74, "check:test.itb"), ("check-full", 74, "check:test.itb"),
         ("short-dsd", 1, ""),
         ("short-eeprom", 1, ""),
         ("wrong-serial", 1, ""),
@@ -101,28 +120,54 @@ def main():
                 dsd = dsd.replace(b"XR1710G", b"W1700K_")
             if name == "multicast-mac":
                 dsd = dsd.replace(b"02:11", b"03:11", 1)
+            if name == "duplicate-field":
+                dsd += b"wan_mac=02:aa:bb:cc:dd:ee\n"
+            if name in ("relocated-pair", "check-rebuildable"):
+                dsd = dsd.replace(b"\n", b"\x00")
+            if name == "crlf-and-ff":
+                dsd = dsd.replace(b"\n", b"\r\n\xff")
+            base = 0x420000 if name in ("relocated-pair", "prefer-pair", "check-rebuildable") else 0x400000
             with vendor.open("wb") as f:
-                f.seek(0x400000)
+                f.seek(base)
                 f.write(dsd)
+                if name not in ("short-dsd", "short-eeprom"):
+                    f.truncate(0x600000)
+                if name in ("two-dsds", "check-ambiguous"):
+                    f.seek(base + 0x20000)
+                    f.write(dsd)
                 if name != "short-dsd":
-                    f.seek(0x405000)
+                    off = base + (0x25000 if name in ("unpaired-only", "two-unpaired") else 0x5000)
+                    f.seek(off)
                     f.write(wlan if name != "short-eeprom" else wlan[:512])
-            if name == "preserve-valid":
+                if name in ("prefer-pair", "two-unpaired"):
+                    f.seek(0x405000 if name == "prefer-pair" else 0x445000)
+                    f.write(b"\x90\x79" + b"\x5a" * (len(wlan) - 2))
+            if name in ("preserve-valid", "check-valid"):
                 factory.write_bytes(expected)
-            if name == "rebuild-empty":
+                vendor.unlink()  # Valid factory wins, even if vendor is unreadable.
+            if name in ("rebuild-empty", "unexpected-volume-type"):
                 factory.touch()
-            entry = "platform_check_image" if name == "fit-check-failure" else "platform_do_upgrade"
+            entry = "platform_check_image" if name == "fit-check-failure" or name.startswith("check-") else "platform_do_upgrade"
             board = "gemtek,w1700k-ubi" if name == "w1700k-fit-dispatch" else "gemtek,xr1710g-ubi"
             result = subprocess.run(
                 [shutil.which("bash"), "-c", MOCKS], capture_output=True, text=True,
                 env={**os.environ, "WORK": str(work), "PLATFORM": str(platform),
                      "ENTRY": entry, "BOARD": board, "NO_UBI": str(int(name == "no-ubi")),
+                     "FIT_RC": "7" if name == "fit-check-failure" else "0",
+                     "SIZE": str(0x800000 if name == "wrong-vendor-size" else 0x600000),
+                     "ERASE": "0" if name == "bad-geometry" else "131072",
+                     "TYPE": "dynamic" if name == "unexpected-volume-type" else "static",
+                     "FREE": "0" if name in ("full-ubi", "check-full") else "1",
+                     "CORRUPT": str(int(name == "readback-mismatch")),
                      "WRITE_FAIL": str(int(name == "write-failed"))}, timeout=5)
             assert (result.returncode, result.stdout.strip()) == (code, stdout), (
                 name, result.returncode, result.stdout, result.stderr)
-            if name in ("preserve-valid", "rebuild-missing", "rebuild-empty"):
+            if name in ("preserve-valid", "rebuild-missing", "rebuild-empty", "relocated-pair",
+                        "crlf-and-ff", "prefer-pair", "unpaired-only", "check-valid"):
                 assert factory.read_bytes() == expected, name
-            elif name == "write-failed":
+            elif name == "readback-mismatch":
+                assert factory.read_bytes()[100] == ord("Z"), name
+            elif name in ("write-failed", "unexpected-volume-type"):
                 assert not factory.stat().st_size, name
             else:
                 assert not factory.exists(), name

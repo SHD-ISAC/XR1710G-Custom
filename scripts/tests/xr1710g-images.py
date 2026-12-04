@@ -105,6 +105,18 @@ def extract(image, work):
         script = subprocess.check_output(["unsquashfs", "-cat", str(fs), "etc/board.d/02_network"])
         require(re.search(rb'gemtek,xr1710g-ubi\)\s*ucidef_set_interfaces_lan_wan\s+'
                           rb'"eth2 lan2 lan3"\s+"eth1"\s*;;', script), "wrong LAN/WAN setup in SquashFS")
+        def cat_in_root(path):
+            return subprocess.check_output(["unsquashfs", "-cat", str(fs), path])
+        require(b"gemtek_fan_find()" in cat_in_root("lib/functions/gemtek-fan.sh"),
+                "fan support missing from SquashFS")
+        for path in ("etc/init.d/fan", "etc/init.d/airoha_fan", "usr/libexec/rpcd/luci.fan"):
+            require(b"/lib/functions/gemtek-fan.sh" in cat_in_root(path),
+                    f"{path} does not use the board fan lookup")
+        upgrade = cat_in_root("lib/upgrade/platform.sh")
+        require(b"gemtek_prepare_factory XR1710G check" in upgrade and
+                b'cmp -s "$blob" "$work/readback"' in upgrade, "factory safeguards missing")
+        tools = subprocess.check_output(["unsquashfs", "-l", str(fs), "usr/bin/cmp"]).splitlines()
+        require(b"squashfs-root/usr/bin/cmp" in tools, "no cmp for upgrade readback")
     return hashlib.sha256(dtb.read_bytes()).digest()
 
 
