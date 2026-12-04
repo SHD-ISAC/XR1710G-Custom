@@ -5,7 +5,7 @@ YYH's `xr1710g-6.18-integration` branch. The
 [November 26 update](xr1710g-update-2026-11-26.md) includes the upstream
 XR1710G support commit. This fork keeps its own device tree and interface
 names so retained settings continue to address the same ports. See the
-[November 30 update](xr1710g-update-2026-11-30.md) for the latest source
+[December 4 update](xr1710g-update-2026-12-04.md) for the latest source
 cutoff and the tests for the built images. Physical-device validation remains pending.
 
 The first October 23 build failed on a superseded mac80211 patch. The
@@ -33,11 +33,19 @@ the corrected October 6 images; the current source also passes its teardown
 regression cases. The exact failing boot was not logged.
 
 - Device baseline: `c82129e7348fda30b9e2f90572e4f1b3c555c7f2`
-- Official main at the current source cutoff: `c59fd6191a3edc6a79643bf8e18cc25370f41d4c`
-- Kernel: Linux 6.18.64
+- Official main at the current source cutoff: `a396f3859ab4e20caa882358de7b0bda0dfa6985`
+- Kernel: Linux 6.18.66
 - Wireless: mac80211 backports 7.2; mt76 2026.10.28~0936617d, package release 7
 - mac80211 package release: 21
 - Target: `airoha/an7581`, `gemtek_xr1710g-ubi`
+
+## Verified build from December 4
+
+[Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/47352590252/artifacts/15856465789)
+for `r38849-0d1457436a` before December 18 at 23:22 China time. The
+[verification record](xr1710g-update-2026-12-04.md#verified-firmware)
+includes both image hashes, what was checked and a
+[read-only preflash check for YYH](xr1710g-update-2026-12-04.md#before-the-first-upgrade-from-yyh).
 
 ## Verified build from November 30
 
