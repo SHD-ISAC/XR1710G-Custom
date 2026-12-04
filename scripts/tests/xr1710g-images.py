@@ -55,6 +55,19 @@ def check_board(dtb):
                                ("macaddr@6000", 0x6000, 6)):
         require(cells(f"{vols['factory']}/nvmem-layout/{cell}", "reg") == (offset, size),
                 f"wrong factory cell: {cell}")
+    scu = "/soc/clock-controller@1fb00000"
+    require(cells(scu, "#phy-cells") == (1,), "SCU cannot supply the SerDes PHY")
+    for index, address in ((2, "1fac0000"), (3, "1fae0000")):
+        usbphy = f"/soc/phy@{address}"
+        require(cells(usbphy, "phys") == (*cells(scu, "phandle"), index),
+                f"{usbphy}: broken SCU SerDes link")
+    pcie = "/soc/pcie@1fc40000"
+    require(prop(pcie, "status") == ["okay"] and
+            cells(pcie, "phys") == (*cells("/soc/phy@1fae0000", "phandle"), 4),
+            "third PCIe controller lost its USB3/PCIe PHY")
+    sensor = "/soc/i2c0@1fbf8000/hwmon@2e/channel@2"
+    require(cells(sensor, "reg") == (2,) and prop(sensor, "status") == ["disabled"],
+            "disconnected RTD2 sensor is enabled")
     ports = "/soc/switch@1fb58000/ports"
     require([prop(f"{ports}/port@{p}", "label") for p in (1, 2)] == [["lan2"], ["lan3"]],
             "wrong 1 GbE switch port mapping")

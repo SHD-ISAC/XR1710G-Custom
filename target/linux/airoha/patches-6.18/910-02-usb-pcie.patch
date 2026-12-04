@@ -1,18 +1,14 @@
-Reuse the USB/PCIe selector mask from the upstream AN7583 clock patch.
-
----
- drivers/clk/clk-en7523.c | 3 ++-
- 1 file changed, 2 insertions(+), 1 deletion(-)
+Select the PCIe mux on EN7581 before probing the shared USB2 SerDes.
 
 --- a/drivers/clk/clk-en7523.c
 +++ b/drivers/clk/clk-en7523.c
-@@ -1128,7 +1128,8 @@ static int en7581_clk_hw_init(struct pla
- 		return err;
+@@ -1631,7 +1631,8 @@ static int en7581_clk_hw_init(struct pla
+ 		return ret;
  
- 	regmap_clear_bits(clk_map, REG_NP_SCU_SSTR,
--			  REG_PCIE_XSI0_SEL_MASK | REG_PCIE_XSI1_SEL_MASK);
-+			  REG_PCIE_XSI0_SEL_MASK | REG_PCIE_XSI1_SEL_MASK |
-+			  REG_USB_PCIE_SEL_MASK);
- 	regmap_update_bits(clk_map, REG_NP_SCU_PCIC, REG_PCIE_CTRL,
- 			   FIELD_PREP(REG_PCIE_CTRL, 3));
- 
+ 	val = readl(base + REG_NP_SCU_SSTR);
+-	val &= ~(REG_PCIE_XSI0_SEL_MASK | REG_PCIE_XSI1_SEL_MASK);
++	val &= ~(REG_PCIE_XSI0_SEL_MASK | REG_PCIE_XSI1_SEL_MASK |
++		 REG_USB_PCIE_SEL_MASK);
+ 	writel(val, base + REG_NP_SCU_SSTR);
+ 	val = readl(base + REG_NP_SCU_PCIC);
+ 	writel(val | 3, base + REG_NP_SCU_PCIC);

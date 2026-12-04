@@ -243,6 +243,16 @@
 	hwmon@2e {
 		compatible = "nuvoton,nct7802";
 		reg = <0x2e>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/* RTD2 is not populated on the XR1710G. */
+		channel@2 {
+			reg = <2>;
+			sensor-type = "temperature";
+			temperature-mode = "thermal-diode";
+			status = "disabled";
+		};
 	};
 };
 
