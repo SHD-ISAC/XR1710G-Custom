@@ -9,8 +9,6 @@ at runtime only when the hardware block and packet path are available.
 Assisted-by: Codex:gpt-5.5
 Signed-off-by: Jihong Min <hurryman2212@gmail.com>
 ---
-diff --git a/drivers/net/ethernet/airoha/Kconfig b/drivers/net/ethernet/airoha/Kconfig
-index 38dcc76..b548b5a 100644
 --- a/drivers/net/ethernet/airoha/Kconfig
 +++ b/drivers/net/ethernet/airoha/Kconfig
 @@ -32,4 +32,17 @@ config NET_AIROHA_FLOW_STATS

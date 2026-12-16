@@ -125,7 +125,7 @@ Signed-off-by: Daniel Pawlik <pawlik.dan@gmail.com>
  static int airoha_npu_load_firmware(struct device *dev, void __iomem *addr,
  				    const char *fw_name, int fw_max_size)
  {
-@@ -574,9 +599,8 @@ static int airoha_npu_wlan_msg_get(struc
+@@ -499,9 +524,8 @@ static int airoha_npu_wlan_msg_get(struc
  	wlan_data->func_type = NPU_OP_GET;
  	wlan_data->func_id = func_id;
  
@@ -137,7 +137,7 @@ Signed-off-by: Daniel Pawlik <pawlik.dan@gmail.com>
  	kfree(wlan_data);
  
  	return err;
-@@ -851,6 +875,15 @@ static int airoha_npu_probe(struct platf
+@@ -772,6 +796,15 @@ static int airoha_npu_probe(struct platf
  	if (err)
  		return err;
  

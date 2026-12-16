@@ -8,6 +8,7 @@ import * as supplicant from 'wifi.supplicant';
 import * as hostapd from 'wifi.hostapd';
 import * as netifd from 'wifi.netifd';
 import * as iface from 'wifi.iface';
+import * as txq from 'wifi.txq';
 import { find_phy } from 'wifi.utils';
 import * as nl80211 from 'nl80211';
 import * as fs from 'fs';
@@ -130,6 +131,8 @@ function setup_phy(phy, config, data) {
 		system(`iw phy ${phy} set frag ${config.frag}`);
 	if (config.rts)
 		system(`iw phy ${phy} set rts ${config.rts}`);
+
+	txq.setup(phy, config);
 }
 
 function set_txpower(cmd, txpower) {
@@ -177,7 +180,7 @@ function txpower_configured(ifname, txpower, after_set) {
 
 function setup_radio_txpower(phy, config, ifnames, quiet) {
 	if (config.radio == null || config.radio < 0)
-		return;
+		return { configured: [], missing: [], pending: [], failed: [] };
 
 	let configured = [];
 	let missing = [];
@@ -329,7 +332,6 @@ function setup() {
 	data.ifname_prefix = data.config.ifname_prefix;
 	if (!data.ifname_prefix)
 		data.ifname_prefix = data.phy + data.vif_phy_suffix + "-";
-	let active_ifnames = [];
 
 	log('Starting');
 
@@ -364,6 +366,7 @@ function setup() {
 	let idx = {};
 	let supplicant_data = [];
 	let wdev_data = {};
+	let active_ifnames = [];
 
 	for (let k, v in data.interfaces) {
 		let mode = v.config.mode;
@@ -372,7 +375,6 @@ function setup() {
 
 		if (!v.config.ifname)
 			v.config.ifname = data.ifname_prefix + mode + mode_idx;
-		push(active_ifnames, v.config.ifname);
 
 		if (v.config.encryption == 'owe' && v.config.owe_transition) {
 			mode_idx = idx[mode]++;
@@ -393,6 +395,7 @@ function setup() {
 				data.config.noscan = true;
 			validate('iface', v.config);
 			iface.prepare(v.config);
+			push(active_ifnames, v.config.ifname);
 			netifd.set_vif(k, v.config.ifname);
 			break;
 		}
@@ -487,6 +490,7 @@ function teardown() {
 	log(`Tearing down ${data.data.phy}`);
 
 	reset_config(data.data.phy, data.data.radio);
+	txq.teardown(data.data.phy, data.data.radio);
 
 	return 0;
 }

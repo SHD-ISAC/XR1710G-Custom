@@ -1,0 +1,24 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] wifi: mac80211: revoke station paths on AP-VLAN reassignment
+
+Flush station offload after moving the station to a new logical interface.
+Drain network readers using the old fast RX device before the flush.
+
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+Assisted-by: Codex:GPT-6.2-astra
+--- a/net/mac80211/cfg.c
++++ b/net/mac80211/cfg.c
+@@ -3039,9 +3039,12 @@ static int ieee80211_change_station(stru
+ 		if (test_sta_flag(sta, WLAN_STA_AUTHORIZED))
+ 			ieee80211_vif_dec_num_mcast(sta->sdata);
+ 
+-		sta->sdata = vlansdata;
++		WRITE_ONCE(sta->sdata, vlansdata);
+ 		ieee80211_check_fast_rx(sta);
+ 		ieee80211_check_fast_xmit(sta);
++		/* Drain RX using the old fast_rx->dev before revoking its paths. */
++		synchronize_net();
++		drv_flow_offload_flush(local, vlansdata, sta, NULL);
+ 
+ 		if (test_sta_flag(sta, WLAN_STA_AUTHORIZED)) {
+ 			ieee80211_vif_inc_num_mcast(sta->sdata);

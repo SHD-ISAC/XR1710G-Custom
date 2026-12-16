@@ -36,11 +36,14 @@ STUBS = r'''
 #include <string.h>
 typedef uint16_t u16;
 typedef uint32_t u32;
+#define U16_MAX 0xffffU
 #define IEEE80211_MLD_MAX_NUM_LINKS 16
 #define MT7996_MAX_RADIOS 3
 enum { NL80211_IFTYPE_STATION, NL80211_IFTYPE_AP };
 #define BIT(n) (1UL << (n))
 #define BIT_ULL(n) (1ULL << (n))
+#define READ_ONCE(x) (x)
+#define mt76_dereference(p, dev) (p)
 #define for_each_set_bit(i, mask, count) \
     for ((i) = 0; (i) < (count); (i)++) if (*(mask) & BIT(i))
 struct mt7996_phy { int unused; };
@@ -59,6 +62,7 @@ struct mt76_phy {
 struct mt7996_vif {
     struct { unsigned long valid_links; struct mt76_phy *roc_phy; } mt76;
     int mld_group_idx, mld_remap_idx;
+    int reconf_timer, reconf_start_timer, attlm_end_timer, attlm_cntdwn_timer;
 };
 struct mt7996_vif_link { struct { struct { int phy_idx; } wcid; } msta_link; };
 struct ieee80211_hw { struct mt7996_dev *dev; };
@@ -112,6 +116,11 @@ static void mt76_vif_cleanup(struct mt76_dev *d, struct ieee80211_vif *v) {
     assert(!pthread_mutex_unlock(&d->mutex));
     cleanup_calls++;
 }
+static void hrtimer_cancel(int *t) {}
+static void mt7996_mcu_mld_attlm_cntdwn_reset(struct mt7996_dev *d,
+        struct mt7996_vif *v, u16 id) {}
+static void mt7996_mcu_beacon_reconf_gone(struct mt7996_dev *d,
+        struct ieee80211_vif *v, unsigned long links) {}
 static void mt7996_set_monitor(struct mt7996_phy *p, bool enabled) {}
 static void mt7996_stop_phy(struct mt7996_phy *p) {}
 static int get_own_mld_idx(uint64_t mask, bool mld) { return own_full ? -1 : 3; }

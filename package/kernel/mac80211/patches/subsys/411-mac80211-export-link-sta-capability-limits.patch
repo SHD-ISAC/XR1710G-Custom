@@ -1,29 +1,28 @@
-From: Yanghan Ye <yyh94306@gmail.com>
-Date: Tue, 14 Jul 2026 13:10:00 +1100
+From af9eb3ac01579bfc1222099e3540144352910b5f Mon Sep 17 00:00:00 2001
+From: Allen Ye <allen.ye@mediatek.com>
+Date: Wed, 9 Oct 2024 13:50:56 +0800
 Subject: [PATCH] wifi: mac80211: export link STA capability limits
 
-Drivers that pass operating-mode information to firmware need both the
-station's capability limits and its current, possibly OMI-restricted,
-operating values.  The latter are public in ieee80211_link_sta while the
-former remain private to mac80211.
+Export the bandwidth and NSS capability helpers from MediaTek's operating
+mode notification support. Keep the driver-facing interface while moving
+the implementation to sta_info.c for the 7.2 bandwidth refactor.
 
-Export the capability bandwidth and NSS helpers used by MediaTek's
-operating-mode handling so mt7996 can construct STA_REC_RA without
-confusing capability limits with the current operating mode.
+Retain the original RX OMI limit separately from the peer operating mode.
+Check link identifiers and teardown state before accessing link STA and
+channel information, and resolve AP_VLAN channel information through its
+parent BSS. Return conservative defaults if that state is unavailable.
 
-Use the 7.2 bandwidth capability helper in sta_info.c and derive the band
-from the live BSS link. Return conservative values for removed links.
+Derived from the exported helpers in MediaTek feed patch 0078,
+af9eb3ac01579bfc1222099e3540144352910b5f. The vendor flag changes from that
+patch are not part of this subset.
 
+Signed-off-by: Benjamin Lin <benjamin-jw.lin@mediatek.com>
+Signed-off-by: Allen Ye <allen.ye@mediatek.com>
 Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 Assisted-by: Codex:GPT-5.6-sol
----
- include/net/mac80211.h | 15 +++++++++++++++
- net/mac80211/sta_info.c | 37 +++++++++++++++++++++++++++++++++++++
- 2 files changed, 54 insertions(+)
-
 --- a/include/net/mac80211.h
 +++ b/include/net/mac80211.h
-@@ -8193,6 +8193,23 @@
+@@ -8193,6 +8193,24 @@
   */
  void ieee80211_finalize_rx_omi_bw(struct ieee80211_link_sta *link_sta);
  
@@ -31,7 +30,8 @@ Assisted-by: Codex:GPT-5.6-sol
 + * ieee80211_link_sta_cap_bw - get a link STA's bandwidth capability
 + * @link_sta: public link STA information
 + *
-+ * Return: the capability bandwidth before operating-mode restrictions
++ * Return: the capability bandwidth, limited by locally advertised RX OMI,
++ * before the peer's operating-mode bandwidth restriction
 + */
 +enum ieee80211_sta_rx_bandwidth
 +ieee80211_link_sta_cap_bw(struct ieee80211_link_sta *link_sta);
@@ -49,7 +49,7 @@ Assisted-by: Codex:GPT-5.6-sol
  				  struct ieee80211_chanctx_conf *ctx);
 --- a/net/mac80211/sta_info.c
 +++ b/net/mac80211/sta_info.c
-@@ -3724,6 +3724,43 @@
+@@ -3724,6 +3724,60 @@
  	return IEEE80211_STA_RX_BW_80;
  }
  
@@ -57,19 +57,33 @@ Assisted-by: Codex:GPT-5.6-sol
 +ieee80211_link_sta_cap_bw(struct ieee80211_link_sta *pub)
 +{
 +	struct sta_info *sta = container_of(pub->sta, struct sta_info, sta);
-+	struct ieee80211_sub_if_data *sdata = get_bss_sdata(sta->sdata);
++	struct ieee80211_sub_if_data *sdata = sta->sdata;
 +	enum ieee80211_sta_rx_bandwidth bw = IEEE80211_STA_RX_BW_20;
++	struct ieee80211_bss_conf *conf;
 +	struct link_sta_info *link_sta;
-+	struct ieee80211_link_data *link;
++
++	if (pub->link_id >= IEEE80211_MLD_MAX_NUM_LINKS)
++		return bw;
 +
 +	rcu_read_lock();
 +	link_sta = rcu_dereference(sta->link[pub->link_id]);
-+	link = sdata ? rcu_dereference(sdata->link[pub->link_id]) : NULL;
-+	if (link_sta && link && link->conf->chanreq.oper.chan)
-+		bw = ieee80211_sta_bw_capability(link_sta,
-+					       link->conf->chanreq.oper.chan->band);
-+	rcu_read_unlock();
++	if (!link_sta)
++		goto out;
 +
++	if (sdata->vif.type == NL80211_IFTYPE_AP_VLAN)
++		sdata = get_bss_sdata(sdata);
++	if (!sdata)
++		goto out;
++
++	conf = rcu_dereference(sdata->vif.link_conf[pub->link_id]);
++	if (!conf || !conf->chanreq.oper.chan)
++		goto out;
++
++	bw = min(ieee80211_sta_bw_capability(link_sta,
++					   conf->chanreq.oper.chan->band),
++		 link_sta->rx_omi_bw_rx);
++out:
++	rcu_read_unlock();
 +	return bw;
 +}
 +EXPORT_SYMBOL(ieee80211_link_sta_cap_bw);
@@ -79,6 +93,9 @@ Assisted-by: Codex:GPT-5.6-sol
 +	struct sta_info *sta = container_of(pub->sta, struct sta_info, sta);
 +	struct link_sta_info *link_sta;
 +	u8 nss = 1;
++
++	if (pub->link_id >= IEEE80211_MLD_MAX_NUM_LINKS)
++		return nss;
 +
 +	rcu_read_lock();
 +	link_sta = rcu_dereference(sta->link[pub->link_id]);

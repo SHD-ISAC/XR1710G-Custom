@@ -9,15 +9,12 @@ ACS algorithm from selecting unexpected channel.
 Signed-off-by: Michael-CY Lee <michael-cy.lee@mediatek.com>
 Signed-off-by: Shayne Chen <shayne.chen@mediatek.com>
 ---
- mac80211.c | 3 ++-
- scan.c     | 1 +
- 2 files changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/mac80211.c b/mac80211.c
-index 4f080f15e..0d5263140 100644
+index 2d04451..207a366 100644
 --- a/mac80211.c
 +++ b/mac80211.c
-@@ -1042,7 +1042,8 @@ int __mt76_set_channel(struct mt76_phy *phy, struct cfg80211_chan_def *chandef,
+@@ -1168,7 +1168,8 @@ int __mt76_set_channel(struct mt76_phy *phy, struct cfg80211_chan_def *chandef,
  	if (!offchannel)
  		phy->main_chandef = *chandef;
  

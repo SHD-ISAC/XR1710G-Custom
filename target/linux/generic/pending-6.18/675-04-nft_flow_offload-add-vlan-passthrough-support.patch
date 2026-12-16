@@ -23,12 +23,12 @@ Assisted-by: Codex:GPT-5.6-sol
 ---
 --- a/net/netfilter/nf_flow_table_path.c
 +++ b/net/netfilter/nf_flow_table_path.c
-@@ -151,6 +151,32 @@ struct nft_forward_info {
+@@ -151,6 +151,31 @@
  	enum flow_offload_xmit_type xmit_type;
  };
  
 +static int nft_fill_vlan_passthrough_info(const struct nft_pktinfo *pkt,
-+					  struct nft_forward_info *info)
++					struct nft_forward_info *info)
 +{
 +	struct net_bridge_port *port;
 +	int ret = 0;
@@ -38,7 +38,6 @@ Assisted-by: Codex:GPT-5.6-sol
 +
 +	rcu_read_lock();
 +	port = br_port_get_rcu(pkt->skb->dev);
-+	/* The bridge handles the VLAN tag when VLAN filtering is enabled. */
 +	if (port && !br_opt_get(port->br, BROPT_VLAN_ENABLED)) {
 +		if (info->num_encaps >= NF_FLOW_TABLE_ENCAP_MAX) {
 +			ret = -ENOENT;
@@ -56,7 +55,7 @@ Assisted-by: Codex:GPT-5.6-sol
  static int nft_dev_path_info(const struct net_device_path_stack *stack,
  			     struct nft_forward_info *info,
  			     unsigned char *ha, struct nf_flowtable *flowtable)
-@@ -286,6 +312,7 @@ static int nft_dev_forward_path(const st
+@@ -291,6 +316,7 @@
  	}
  
  	if (nft_dev_fill_forward_path(&ctx, route, dst, ct, dir, ha, &stack) < 0 ||

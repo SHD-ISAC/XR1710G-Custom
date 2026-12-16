@@ -1,0 +1,37 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] wifi: mt76: batch NPU receive completion work
+
+The NPU RX loop calls mt76_rx_poll_complete after every skb, including
+control notifications which queue no data frames. That repeatedly acquires
+the device-wide rx_lock and dispatches short lists to mac80211.
+
+Complete the bounded poll batch once, as the regular DMA RX path already
+does. Preserve delivery order and finish upper-layer work before refilling
+the ring and completing NAPI. Zero-budget polls and provider RCU lifetime
+remain unchanged. NPU/PPE acceleration and hardware queue sizes are
+retained.
+
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+
+diff --git a/npu.c b/npu.c
+index 450b5b7..7906ac6 100644
+--- a/npu.c
++++ b/npu.c
+@@ -146,7 +146,6 @@ static int mt76_npu_rx_process_entry(struct napi_struct *napi)
+ 	} while (--nframes > 0);
+ 
+ 	dev->drv->rx_skb(dev, qid, q->rx_head, &info);
+-	mt76_rx_poll_complete(dev, qid, napi);
+ 	q->rx_head = NULL;
+ 	q->pending = 0;
+ 
+@@ -213,6 +212,9 @@ static int mt76_npu_rx_poll(struct napi_struct *napi, int budget)
+ 		done++;
+ 	}
+ 
++	if (done)
++		mt76_rx_poll_complete(dev, qid, napi);
++
+ 	mt76_npu_fill_rx_queue(dev, q);
+ out:
+ 	if (done < budget && napi_complete(napi) && npu &&

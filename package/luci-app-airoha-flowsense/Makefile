@@ -2,8 +2,6 @@
 
 include $(TOPDIR)/rules.mk
 
-SCAN_DEPS:= $(TOPDIR)/feeds/luci/luci.mk
-
 PKG_VERSION:=1.1.3
 PKG_RELEASE:=2
 PKG_LICENSE:=Apache-2.0

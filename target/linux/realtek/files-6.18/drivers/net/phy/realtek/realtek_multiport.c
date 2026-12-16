@@ -37,11 +37,14 @@
 #define RTL821X_PAGE_POWER		0x0a40
 #define RTL821X_PAGE_GPHY		0x0a42
 #define RTL821X_PAGE_MAC		0x0a43
+#define RTL821X_PAGE_EEE_ABLE		0x0a5c
+#define RTL821X_PAGE_EEE_ADV		0x0a5d
 #define RTL821X_PAGE_STATE		0x0b80
 #define RTL821X_PAGE_PATCH		0x0b82
 #define RTL821X_MAC_SDS_PAGE(sds, page)	(0x404 + (sds) * 0x20 + (page))
 
 #define RTL_PHYSR			MII_RESV2
+#define RTL_PHYSR_MDI			BIT(1)	/* else MDI-X */
 #define RTL_PHYSR_DUPLEX		BIT(3)
 #define RTL_PHYSR_SPEEDL		GENMASK(5, 4)
 #define RTL_PHYSR_SPEEDH		GENMASK(10, 9)
@@ -51,8 +54,17 @@
 #define RTL821X_SRAM_ADDR		0x1b
 #define RTL821X_SRAM_DATA		0x1c
 
+#define RTL821X_PHYCR1			0x18
+#define RTL821X_PHYCR1_ALDPS_ENABLE	BIT(2)
+#define RTL821X_PHYCR1_MDI_MANUAL	BIT(9)
+#define RTL821X_PHYCR1_MDI		BIT(8)	/* with MDI_MANUAL, else MDI-X */
 #define RTL821X_PHYCR2			0x19
 #define RTL821X_PHYCR2_PHY_EEE_ENABLE	BIT(5)
+
+/* Clause 45 EEE registers in the pages RTL821X_PAGE_EEE_ABLE and RTL821X_PAGE_EEE_ADV */
+#define RTL821X_EEE_ABLE		0x12	/* MDIO_PCS_EEE_ABLE */
+#define RTL821X_EEE_ADV			0x10	/* MDIO_AN_EEE_ADV */
+#define RTL821X_EEE_LPABLE		0x11	/* MDIO_AN_EEE_LPABLE */
 
 #define RTL821X_MEDIA_PAGE_AUTO		0
 #define RTL821X_MEDIA_PAGE_COPPER	1
@@ -339,7 +351,7 @@ static void rtl8214fc_power_set(struct phy_device *phydev, int port, bool on)
 
 static int rtl8214fc_suspend(struct phy_device *phydev)
 {
-	rtl8214fc_power_set(phydev, PORT_MII, false);
+	rtl8214fc_power_set(phydev, PORT_TP, false);
 	rtl8214fc_power_set(phydev, PORT_FIBRE, false);
 
 	return 0;
@@ -349,7 +361,7 @@ static int rtl8214fc_resume(struct phy_device *phydev)
 {
 	bool set_fibre = rtl8214fc_media_is_fibre(phydev);
 
-	rtl8214fc_power_set(phydev, PORT_MII, !set_fibre);
+	rtl8214fc_power_set(phydev, PORT_TP, !set_fibre);
 	rtl8214fc_power_set(phydev, PORT_FIBRE, set_fibre);
 
 	return 0;
@@ -377,7 +389,7 @@ static void rtl8214fc_media_set(struct phy_device *phydev, bool set_fibre)
 	phy_unlock_mdio_bus(phydev);
 
 	if (!phydev->suspended) {
-		rtl8214fc_power_set(phydev, PORT_MII, !set_fibre);
+		rtl8214fc_power_set(phydev, PORT_TP, !set_fibre);
 		rtl8214fc_power_set(phydev, PORT_FIBRE, set_fibre);
 	}
 }
@@ -385,6 +397,8 @@ static void rtl8214fc_media_set(struct phy_device *phydev, bool set_fibre)
 static int rtl8214fc_set_tunable(struct phy_device *phydev,
 				 struct ethtool_tunable *tuna, const void *data)
 {
+	u16 val;
+
 	/*
 	 * The RTL8214FC driver usually detects insertion of SFP modules and automatically toggles
 	 * between copper and fiber. There may be cases where the user wants to switch the port on
@@ -398,6 +412,21 @@ static int rtl8214fc_set_tunable(struct phy_device *phydev,
 	case ETHTOOL_PHY_DOWNSHIFT:
 		rtl8214fc_media_set(phydev, !rtl8214fc_media_is_fibre(phydev));
 		return 0;
+	case ETHTOOL_PHY_EDPD:
+		/* Link down power saving (ALDPS) of the copper side, on after reset */
+		switch (*(const u16 *)data) {
+		case ETHTOOL_PHY_EDPD_DFLT_TX_MSECS:
+			val = RTL821X_PHYCR1_ALDPS_ENABLE;
+			break;
+		case ETHTOOL_PHY_EDPD_DISABLE:
+			val = 0;
+			break;
+		default:
+			return -EINVAL;
+		}
+
+		return phy_modify_paged(phydev, RTL821X_PAGE_MAC, RTL821X_PHYCR1,
+					RTL821X_PHYCR1_ALDPS_ENABLE, val);
 	default:
 		return -EOPNOTSUPP;
 	}
@@ -406,8 +435,24 @@ static int rtl8214fc_set_tunable(struct phy_device *phydev,
 static int rtl8214fc_get_tunable(struct phy_device *phydev,
 				 struct ethtool_tunable *tuna, void *data)
 {
-	/* Needed to make rtl8214fc_set_tunable() work */
-	return 0;
+	int val;
+
+	switch (tuna->id) {
+	case ETHTOOL_PHY_DOWNSHIFT:
+		/* The media of the port, see rtl8214fc_set_tunable() */
+		*(u8 *)data = rtl8214fc_media_is_fibre(phydev);
+		return 0;
+	case ETHTOOL_PHY_EDPD:
+		val = phy_read_paged(phydev, RTL821X_PAGE_MAC, RTL821X_PHYCR1);
+		if (val < 0)
+			return val;
+
+		*(u16 *)data = val & RTL821X_PHYCR1_ALDPS_ENABLE ?
+			       ETHTOOL_PHY_EDPD_DFLT_TX_MSECS : ETHTOOL_PHY_EDPD_DISABLE;
+		return 0;
+	default:
+		return -EOPNOTSUPP;
+	}
 }
 
 static int rtl8214fc_get_features(struct phy_device *phydev)
@@ -429,18 +474,39 @@ static int rtl8214fc_get_features(struct phy_device *phydev)
 	return 0;
 }
 
+/* Crossover state of a copper port, known only with link */
+static int rtl821x_read_mdix(struct phy_device *phydev)
+{
+	int ret;
+
+	phydev->mdix = ETH_TP_MDI_INVALID;
+	if (!phydev->link)
+		return 0;
+
+	ret = phy_read_paged(phydev, RTL821X_PAGE_MAC, RTL_PHYSR);
+	if (ret < 0)
+		return ret;
+
+	phydev->mdix = ret & RTL_PHYSR_MDI ? ETH_TP_MDI : ETH_TP_MDI_X;
+
+	return 0;
+}
+
 static int rtl8214fc_read_status(struct phy_device *phydev)
 {
 	struct rtl8214fc_priv *priv = phydev->priv;
 	bool changed;
 	int ret;
 
+	phydev->mdix = ETH_TP_MDI_INVALID;
 	if (rtl8214fc_media_is_fibre(phydev)) {
 		phydev->port = PORT_FIBRE;
 		ret = genphy_c37_read_status(phydev, &changed);
 	} else {
-		phydev->port = PORT_MII; /* for now aligend with rest of code */
+		phydev->port = PORT_TP;
 		ret = genphy_read_status(phydev);
+		if (!ret)
+			ret = rtl821x_read_mdix(phydev);
 	}
 
 	/* Report a latched drop consumed by the recovery worker. */
@@ -865,62 +931,101 @@ static int rtl8214qf_read_status(struct phy_device *phydev)
 	return genphy_c37_read_status(phydev, &changed);
 }
 
-static int rtl8214fc_config_aneg(struct phy_device *phydev)
+/* Returns 1 if the crossover mode of the copper side changed, 0 if not, or an error */
+static int rtl821x_config_mdix(struct phy_device *phydev)
+{
+	u16 val;
+
+	switch (phydev->mdix_ctrl) {
+	case ETH_TP_MDI:
+		val = RTL821X_PHYCR1_MDI_MANUAL | RTL821X_PHYCR1_MDI;
+		break;
+	case ETH_TP_MDI_X:
+		val = RTL821X_PHYCR1_MDI_MANUAL;
+		break;
+	case ETH_TP_MDI_AUTO:
+		val = 0;
+		break;
+	default:
+		return 0;
+	}
+
+	return phy_modify_paged_changed(phydev, RTL821X_PAGE_MAC, RTL821X_PHYCR1,
+					RTL821X_PHYCR1_MDI_MANUAL | RTL821X_PHYCR1_MDI, val);
+}
+
+static int rtl821x_config_aneg(struct phy_device *phydev)
 {
 	int ret;
 
+	ret = rtl821x_config_mdix(phydev);
+	if (ret < 0)
+		return ret;
+
+	return __genphy_config_aneg(phydev, ret);
+}
+
+static int rtl8214fc_config_aneg(struct phy_device *phydev)
+{
 	if (rtl8214fc_media_is_fibre(phydev)) {
 		if (linkmode_test_bit(ETHTOOL_LINK_MODE_100baseT_Full_BIT, phydev->advertising)) {
 			linkmode_clear_bit(ETHTOOL_LINK_MODE_100baseT_Full_BIT, phydev->advertising);
 			linkmode_set_bit(ETHTOOL_LINK_MODE_100baseFX_Full_BIT, phydev->advertising);
 		}
-		ret = genphy_c37_config_aneg(phydev);
-	} else {
-		ret = genphy_config_aneg(phydev);
+		return genphy_c37_config_aneg(phydev);
 	}
 
-	return ret;
+	return rtl821x_config_aneg(phydev);
 }
 
+/*
+ * The RTL821x keep the EEE registers of clause 45 also in pages, which the bus accesses like
+ * any other. Through clause 45 the RTL8214FC does not report its 1000BASE-T ability.
+ */
 static int rtl821x_read_mmd(struct phy_device *phydev, int devnum, u16 regnum)
 {
-	struct mii_bus *bus = phydev->mdio.bus;
-	int addr = phydev->mdio.addr;
-	int ret;
+	int oldpage, page, ret, err;
+	u32 reg;
 
-	/*
-	 * The RTL821x PHYs are usually only C22 capable and are defined accordingly in DTS.
-	 * Nevertheless GPL source drops clearly indicate that EEE features can be accessed
-	 * directly via C45. Testing shows that C45 over C22 (as used in kernel EEE framework)
-	 * works as well but only as long as PHY polling is disabled in the SOC. To avoid ugly
-	 * hacks pass through C45 accesses for important EEE registers. Maybe some day the mdio
-	 * bus can intercept these patterns and switch off/on polling on demand. That way this
-	 * phy device driver can avoid handling special cases on its own.
-	 */
+	if (devnum == MDIO_MMD_PCS && regnum == MDIO_PCS_EEE_ABLE) {
+		page = RTL821X_PAGE_EEE_ABLE;
+		reg = RTL821X_EEE_ABLE;
+	} else if (devnum == MDIO_MMD_AN && regnum == MDIO_AN_EEE_ADV) {
+		page = RTL821X_PAGE_EEE_ADV;
+		reg = RTL821X_EEE_ADV;
+	} else if (devnum == MDIO_MMD_AN && regnum == MDIO_AN_EEE_LPABLE) {
+		page = RTL821X_PAGE_EEE_ADV;
+		reg = RTL821X_EEE_LPABLE;
+	} else {
+		return -EOPNOTSUPP;
+	}
 
-	if ((devnum == MDIO_MMD_PCS && regnum == MDIO_PCS_EEE_ABLE) ||
-	    (devnum == MDIO_MMD_AN && regnum == MDIO_AN_EEE_ADV) ||
-	    (devnum == MDIO_MMD_AN && regnum == MDIO_AN_EEE_LPABLE))
-		ret = __mdiobus_c45_read(bus, addr, devnum, regnum);
-	else
-		ret = -EOPNOTSUPP;
+	oldpage = rtl821x_read_page(phydev);
+	if (oldpage < 0)
+		return oldpage;
 
-	return ret;
+	ret = __rtl821x_read_paged(phydev, page, reg);
+	err = rtl821x_write_page(phydev, oldpage);
+
+	return ret < 0 || err >= 0 ? ret : err;
 }
 
 static int rtl821x_write_mmd(struct phy_device *phydev, int devnum, u16 regnum, u16 val)
 {
-	struct mii_bus *bus = phydev->mdio.bus;
-	int addr = phydev->mdio.addr;
-	int ret;
+	int oldpage, ret, err;
 
-	/* see rtl821x_read_mmd() */
-	if (devnum == MDIO_MMD_AN && regnum == MDIO_AN_EEE_ADV)
-		ret = __mdiobus_c45_write(bus, addr, devnum, regnum, val);
-	else
-		ret = -EOPNOTSUPP;
+	/* The ability and the link partner ability are read only */
+	if (devnum != MDIO_MMD_AN || regnum != MDIO_AN_EEE_ADV)
+		return -EOPNOTSUPP;
 
-	return ret;
+	oldpage = rtl821x_read_page(phydev);
+	if (oldpage < 0)
+		return oldpage;
+
+	ret = __rtl821x_write_paged(phydev, RTL821X_PAGE_EEE_ADV, RTL821X_EEE_ADV, val);
+	err = rtl821x_write_page(phydev, oldpage);
+
+	return ret < 0 || err >= 0 ? ret : err;
 }
 
 static int rtl8214fc_read_mmd(struct phy_device *phydev, int devnum, u16 regnum)
@@ -1061,6 +1166,13 @@ static int rtl8214c_phy_probe(struct phy_device *phydev)
 static int rtl8218x_phy_probe(struct phy_device *phydev)
 {
 	return rtl821x_package_join(phydev, 8, false);
+}
+
+static int rtl8218b_phy_probe(struct phy_device *phydev)
+{
+	phydev->mdix_ctrl = ETH_TP_MDI_AUTO;
+
+	return rtl8218x_phy_probe(phydev);
 }
 
 static int rtl821x_config_init(struct phy_device *phydev)
@@ -1265,6 +1377,7 @@ static int rtl8214fc_phy_probe(struct phy_device *phydev)
 
 	priv->phydev = phydev;
 	phydev->priv = priv;
+	phydev->mdix_ctrl = ETH_TP_MDI_AUTO;
 	INIT_DELAYED_WORK(&priv->fibre_rx_work, rtl8214fc_fibre_rx_work);
 	ret = devm_add_action_or_reset(dev, rtl8214fc_cancel_fibre_rx_work, priv);
 	if (ret)
@@ -1299,8 +1412,8 @@ static int rtl8214fc_phy_probe(struct phy_device *phydev)
 	phy_modify_paged(phydev, 0x8, 0x11, BIT(5), 0);
 	phy_write(phydev, RTL821x_EXT_PAGE_SELECT, RTL821X_MEDIA_PAGE_AUTO);
 
-	/* Disable EEE. 0xa5d/0x10 is the same as MDIO_MMD_AN / MDIO_AN_EEE_ADV */
-	phy_write_paged(phydev, 0xa5d, 0x10, 0x0000);
+	/* Disable EEE */
+	phy_write_paged(phydev, RTL821X_PAGE_EEE_ADV, RTL821X_EEE_ADV, 0);
 
 	return phy_sfp_probe(phydev, &rtl8214fc_sfp_ops);
 }
@@ -1374,6 +1487,17 @@ static int rtlgen_read_status(struct phy_device *phydev)
 	return 0;
 }
 
+static int rtl821x_read_status(struct phy_device *phydev)
+{
+	int ret;
+
+	ret = rtlgen_read_status(phydev);
+	if (ret)
+		return ret;
+
+	return rtl821x_read_mdix(phydev);
+}
+
 /*
  * Cable test (RTCT) of the RTL8218B family, as in the vendor SDK. It only runs with the link down,
  * so the PHY is forced to 1000/Full without autonegotiation first; phylib restarts
@@ -1392,6 +1516,7 @@ static int rtlgen_read_status(struct phy_device *phydev)
 #define   RTL821X_RTCT_SHORT		BIT(4)
 #define   RTL821X_RTCT_OPEN		BIT(3)
 #define   RTL821X_RTCT_MISMATCH		GENMASK(2, 1)
+#define   RTL821X_RTCT_LINE_DRIVER	BIT(0)	/* seen with the link partner off */
 #define RTL821X_RTCT_LENGTH(pair)	(0x802c + (pair) * 4)	/* SRAM */
 #define   RTL821X_RTCT_LENGTH_MASK	GENMASK(13, 0)		/* in units of 1.25 cm */
 
@@ -1445,7 +1570,7 @@ static int rtl821x_cable_test_result(int status)
 		return ETHTOOL_A_CABLE_RESULT_CODE_SAME_SHORT;
 	if (status & RTL821X_RTCT_CROSS_SHORT)
 		return ETHTOOL_A_CABLE_RESULT_CODE_CROSS_SHORT;
-	if (status & RTL821X_RTCT_OPEN)
+	if (status & (RTL821X_RTCT_OPEN | RTL821X_RTCT_LINE_DRIVER))
 		return ETHTOOL_A_CABLE_RESULT_CODE_OPEN;
 	if (status & RTL821X_RTCT_MISMATCH)
 		return ETHTOOL_A_CABLE_RESULT_CODE_IMPEDANCE_MISMATCH;
@@ -1455,11 +1580,12 @@ static int rtl821x_cable_test_result(int status)
 	return ETHTOOL_A_CABLE_RESULT_CODE_UNSPEC;
 }
 
-static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned int pair)
+static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned int pair,
+					  unsigned int channel)
 {
 	int status, length, result, ret;
 
-	status = rtl821x_sram_read(phydev, RTL821X_RTCT_STATUS(pair));
+	status = rtl821x_sram_read(phydev, RTL821X_RTCT_STATUS(channel));
 	if (status < 0)
 		return status;
 
@@ -1469,7 +1595,7 @@ static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned in
 	    result == ETHTOOL_A_CABLE_RESULT_CODE_UNSPEC)
 		return ret;
 
-	length = rtl821x_sram_read(phydev, RTL821X_RTCT_LENGTH(pair));
+	length = rtl821x_sram_read(phydev, RTL821X_RTCT_LENGTH(channel));
 	if (length < 0)
 		return length;
 
@@ -1477,7 +1603,8 @@ static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned in
 					     FIELD_GET(RTL821X_RTCT_LENGTH_MASK, length) * 5 / 4);
 }
 
-static int rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finished)
+static int __rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finished,
+					   bool mdix_order)
 {
 	int ret;
 
@@ -1490,12 +1617,26 @@ static int rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finish
 	*finished = true;
 
 	for (int pair = ETHTOOL_A_CABLE_PAIR_A; pair <= ETHTOOL_A_CABLE_PAIR_D; pair++) {
-		ret = rtl821x_cable_test_report_pair(phydev, pair);
+		ret = rtl821x_cable_test_report_pair(phydev, pair, mdix_order ? pair ^ 1 : pair);
 		if (ret)
 			return ret;
 	}
 
 	return 0;
+}
+
+static int rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finished)
+{
+	return __rtl821x_cable_test_get_status(phydev, finished, false);
+}
+
+/*
+ * The internal RTL8218B numbers its channels in MDI-X order, whatever the MDI setting:
+ * channel 0 is on pins 3/6 (pair B of 1000BASE-T), 1 on 1/2 (A), 2 on 7/8 (D), 3 on 4/5 (C).
+ */
+static int rtl8218b_int_cable_test_get_status(struct phy_device *phydev, bool *finished)
+{
+	return __rtl821x_cable_test_get_status(phydev, finished, true);
 }
 
 /* The test is of the copper side; a combo port must use copper */
@@ -1566,12 +1707,16 @@ static struct phy_driver rtl83xx_phy_driver[] = {
 	{
 		PHY_ID_MATCH_MODEL(PHY_ID_RTL8218B_I),
 		.name		= "Realtek RTL8218B (internal)",
+		.cable_test_get_status = rtl8218b_int_cable_test_get_status,
+		.cable_test_start = rtl821x_cable_test_start,
+		.config_aneg	= rtl821x_config_aneg,
 		.config_init	= rtl821x_config_init,
 		.features	= PHY_GBIT_FEATURES,
-		.probe		= rtl8218x_phy_probe,
+		.flags		= PHY_POLL_CABLE_TEST,
+		.probe		= rtl8218b_phy_probe,
 		.read_mmd	= rtl821x_read_mmd,
 		.read_page	= rtl821x_read_page,
-		.read_status	= rtlgen_read_status,
+		.read_status	= rtl821x_read_status,
 		.resume		= genphy_resume,
 		.suspend	= genphy_suspend,
 		.write_mmd	= rtl821x_write_mmd,

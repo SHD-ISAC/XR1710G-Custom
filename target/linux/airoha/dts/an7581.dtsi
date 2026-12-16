@@ -469,7 +469,7 @@
 			compatible = "airoha,an7581-pcs-pon";
 			#pcs-cells = <0>;
 			reg = <0x0 0x1fa08000 0x0 0x1000>,
-			      <0x0 0x1fa80000 0x0 0x60>,
+			      <0x0 0x1fa80000 0x0 0x64>,
 			      <0x0 0x1fa80a00 0x0 0x164>,
 			      <0x0 0x1fa84000 0x0 0x450>,
 			      <0x0 0x1fa85900 0x0 0x338>,
@@ -491,7 +491,7 @@
 			compatible = "airoha,an7581-pcs-eth";
 			#pcs-cells = <0>;
 			reg = <0x0 0x1fa09000 0x0 0x1000>,
-			      <0x0 0x1fa70000 0x0 0x60>,
+			      <0x0 0x1fa70000 0x0 0x64>,
 			      <0x0 0x1fa70a00 0x0 0x164>,
 			      <0x0 0x1fa74000 0x0 0x450>,
 			      <0x0 0x1fa75900 0x0 0x338>,
@@ -512,13 +512,13 @@
 		pcie_pcs: pcs@1fa04000 {
 			compatible = "airoha,an7581-pcs-pcie";
 			reg = <0x0 0x1fa04000 0x0 0x1000>,
-			      <0x0 0x1fa50000 0x0 0x60>,
+			      <0x0 0x1fa50000 0x0 0x64>,
 			      <0x0 0x1fa50a00 0x0 0x164>,
 			      <0x0 0x1fa54000 0x0 0x450>,
 			      <0x0 0x1fa55900 0x0 0x338>,
 			      <0x0 0x1fa56000 0x0 0x300>,
 			      <0x0 0x1fa05000 0x0 0x1000>,
-			      <0x0 0x1fa60000 0x0 0x60>,
+			      <0x0 0x1fa60000 0x0 0x64>,
 			      <0x0 0x1fa60a00 0x0 0x164>,
 			      <0x0 0x1fa64000 0x0 0x450>,
 			      <0x0 0x1fa65900 0x0 0x338>,
@@ -544,7 +544,7 @@
 		usb_pcs: pcs@1fa07000 {
 			compatible = "airoha,an7581-pcs-usb";
 			reg = <0x0 0x1fa07000 0x0 0x1000>,
-			      <0x0 0x1fa90000 0x0 0x60>,
+			      <0x0 0x1fa90000 0x0 0x64>,
 			      <0x0 0x1fa90a00 0x0 0x164>,
 			      <0x0 0x1fa94000 0x0 0x450>,
 			      <0x0 0x1fa96000 0x0 0x300>,
@@ -553,7 +553,7 @@
 				    "multi_sgmii",
 				    "hsgmii_rate_adp","pcs_ana";
 
-			phys = <&usb0_phy PHY_TYPE_USB3>;
+			phys = <&scuclk AIROHA_SCU_SERDES_USB1>;
 
 			airoha,scu = <&scuclk>;
 
@@ -605,8 +605,8 @@
 			compatible = "airoha,an7581-usb-phy";
 			reg = <0x0 0x1fac0000 0x0 0x10000>;
 
-			phys = <&scuclk AIROHA_SCU_SERDES_USB1>;
 			airoha,usb2-monitor-clk-sel = <1>;
+			phys = <&scuclk AIROHA_SCU_SERDES_USB1>;
 
 			#phy-cells = <1>;
 		};
@@ -627,8 +627,8 @@
 			compatible = "airoha,an7581-usb-phy";
 			reg = <0x0 0x1fae0000 0x0 0x10000>;
 
-			phys = <&scuclk AIROHA_SCU_SERDES_USB2>;
 			airoha,usb2-monitor-clk-sel = <2>;
+			phys = <&scuclk AIROHA_SCU_SERDES_USB2>;
 
 			#phy-cells = <1>;
 		};
@@ -690,7 +690,7 @@
 		};
 
 		i2c0: i2c0@1fbf8000 {
-			compatible = "mediatek,mt7621-i2c";
+			compatible = "airoha,an7581-i2c";
 			reg = <0x0 0x1fbf8000 0x0 0x100>;
 
 			clocks = <&i2cclock>;
@@ -704,7 +704,7 @@
 		};
 
 		i2c1: i2c1@1fbf8100 {
-			compatible = "mediatek,mt7621-i2c";
+			compatible = "airoha,an7581-i2c";
 			reg = <0x0 0x1fbf8100 0x0 0x100>;
 
 			clocks = <&i2cclock>;
@@ -865,7 +865,7 @@
 			clocks = <&scuclk EN7523_CLK_PCIE>;
 			clock-names = "sys-ck";
 
-			phys = <&usb1_phy PHY_TYPE_USB3>;
+			phys = <&scuclk AIROHA_SCU_SERDES_USB2>;
 			phy-names = "pcie-phy";
 
 			ranges = <0x02000000 0 0x28000000 0x0 0x28000000 0 0x4000000>;

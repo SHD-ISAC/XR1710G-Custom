@@ -27,7 +27,7 @@ Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
 
 --- a/drivers/net/ethernet/airoha/airoha_eth.c
 +++ b/drivers/net/ethernet/airoha/airoha_eth.c
-@@ -3441,7 +3441,7 @@ static int airoha_alloc_gdm_device(struc
+@@ -4011,7 +4011,7 @@ static int airoha_alloc_gdm_device(struc
  		return -EINVAL;
  	}
  

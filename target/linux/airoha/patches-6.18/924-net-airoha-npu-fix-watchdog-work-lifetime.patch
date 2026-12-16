@@ -3,9 +3,10 @@ From: Yanghan Ye <yyh94306@gmail.com>
 Date: Fri, 7 Aug 2026 11:23:21 +0800
 Subject: [PATCH] net: airoha: npu: fix watchdog work lifetime
 
-The base driver now uses devm_work_autocancel before requesting each
-watchdog IRQ, so it already handles the work lifetime and cancellation
-ordering. Do not add a second initialization or cancellation action.
+Register a cancellation action before each watchdog IRQ so devres
+unwinding frees the IRQ before synchronizing its work item. This closes
+probe-failure and remove races where an IRQ could queue work after the
+manual remove callback had canceled it.
 
 Expose a recovery wait helper and retain the last recovery status so
 consumers that encounter -EAGAIN can wait for the active recovery instead
@@ -19,7 +20,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  2 files changed, 31 insertions(+), 10 deletions(-)
 --- a/drivers/net/ethernet/airoha/airoha_npu.c
 +++ b/drivers/net/ethernet/airoha/airoha_npu.c
-@@ -330,6 +330,7 @@ static int airoha_npu_restart_core(struc
+@@ -333,6 +333,7 @@ static int airoha_npu_restart_core(struc
  
  out:
  	spin_lock_bh(&npu->cores[0].lock);
@@ -27,7 +28,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  	npu->recovering = false;
  	spin_unlock_bh(&npu->cores[0].lock);
  	mutex_unlock(&npu->recovery_lock);
-@@ -343,6 +344,18 @@ int airoha_npu_recover(struct airoha_npu
+@@ -346,6 +347,18 @@ int airoha_npu_recover(struct airoha_npu
  }
  EXPORT_SYMBOL_GPL(airoha_npu_recover);
  

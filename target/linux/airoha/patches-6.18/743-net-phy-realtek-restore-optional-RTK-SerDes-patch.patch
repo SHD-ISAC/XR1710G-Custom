@@ -99,7 +99,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  	bool sds_work_disabled;
 --- a/drivers/net/phy/realtek/realtek_main.c
 +++ b/drivers/net/phy/realtek/realtek_main.c
-@@ -3351,6 +3351,8 @@
+@@ -2610,6 +2610,8 @@
  		return -ENOMEM;
  
  	priv->enable_pma_low_power = device_property_read_bool(dev, "realtek,enable-pma-low-power");

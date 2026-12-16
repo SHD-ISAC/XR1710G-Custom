@@ -10,8 +10,6 @@ context and manage the dedicated SOE RX ring.
 Assisted-by: Codex:gpt-5.5
 Signed-off-by: Jihong Min <hurryman2212@gmail.com>
 ---
-diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
-index eef8234..08d0936 100644
 --- a/drivers/net/ethernet/airoha/airoha_eth.h
 +++ b/drivers/net/ethernet/airoha/airoha_eth.h
 @@ -16,6 +16,8 @@
@@ -23,7 +21,7 @@ index eef8234..08d0936 100644
  #define AIROHA_MAX_NUM_GDM_PORTS	4
  #define AIROHA_MAX_NUM_GDM_DEVS		2
  #define AIROHA_MAX_NUM_QDMA		2
-@@ -211,19 +213,32 @@ struct airoha_queue {
+@@ -212,19 +214,32 @@ struct airoha_queue {
  	spinlock_t lock;
  	struct airoha_queue_entry *entry;
  	struct airoha_qdma_desc *desc;
@@ -56,7 +54,7 @@ index eef8234..08d0936 100644
  
  	struct list_head tx_list;
  };
-@@ -462,6 +482,16 @@ struct airoha_foe_stats64 {
+@@ -485,6 +500,16 @@ struct airoha_foe_stats64 {
  	u64 packets;
  };
  
@@ -73,7 +71,7 @@ index eef8234..08d0936 100644
  struct airoha_flow_data {
  	struct ethhdr eth;
  
-@@ -569,6 +584,11 @@ struct airoha_gdm_dev {
+@@ -605,6 +630,11 @@ struct airoha_gdm_dev {
  
  	unsigned long flags;
  	int nbq;
@@ -85,7 +83,7 @@ index eef8234..08d0936 100644
  
  	struct airoha_hw_stats stats;
  
-@@ -620,6 +650,7 @@ struct airoha_ppe {
+@@ -642,6 +672,7 @@ struct airoha_ppe {
  
  	struct hlist_head *foe_flow;
  	u16 *foe_check_time;
@@ -93,7 +91,7 @@ index eef8234..08d0936 100644
  
  	struct airoha_foe_stats *foe_stats;
  	dma_addr_t foe_stats_dma;
-@@ -638,6 +658,7 @@ struct airoha_eth {
+@@ -682,6 +713,7 @@ struct airoha_eth {
  
  	struct airoha_qdma qdma[AIROHA_MAX_NUM_QDMA];
  	struct airoha_gdm_port *ports[AIROHA_MAX_NUM_GDM_PORTS];
@@ -101,7 +99,7 @@ index eef8234..08d0936 100644
  };
  
  u32 airoha_rr(void __iomem *base, u32 offset);
-@@ -705,6 +726,14 @@ static inline bool airoha_qdma_is_lro_queue(struct airoha_queue *q)
+@@ -749,6 +781,14 @@ static inline bool airoha_qdma_is_lro_qu
  int airoha_get_fe_port(struct airoha_gdm_dev *dev);
  bool airoha_is_valid_gdm_dev(struct airoha_eth *eth,
  			     struct airoha_gdm_dev *dev);

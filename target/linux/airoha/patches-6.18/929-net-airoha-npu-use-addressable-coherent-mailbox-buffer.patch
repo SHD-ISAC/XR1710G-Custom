@@ -27,22 +27,16 @@ Assisted-by: Codex:GPT-5.6-sol
 Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 --- a/drivers/net/ethernet/airoha/airoha_npu.c
 +++ b/drivers/net/ethernet/airoha/airoha_npu.c
-@@ -6,12 +6,14 @@
+@@ -5,6 +5,8 @@
+  */
  
  #include <linux/devcoredump.h>
- #include <linux/devm-helpers.h>
++#include <linux/sizes.h>
 +#include <linux/dma-mapping.h>
+ #include <linux/devm-helpers.h>
  #include <linux/firmware.h>
  #include <linux/platform_device.h>
- #include <linux/of_net.h>
- #include <linux/of_platform.h>
- #include <linux/of_reserved_mem.h>
- #include <linux/regmap.h>
-+#include <linux/sizes.h>
- 
- #include "airoha_eth.h"
- 
-@@ -23,12 +25,8 @@
+@@ -24,12 +26,8 @@
  #define NPU_EN7581_FIRMWARE_RV32_MAX_SIZE	0x200000
  #define NPU_EN7581_FIRMWARE_DATA_MAX_SIZE	0x10000
  #define NPU_DUMP_SIZE				512
@@ -57,7 +51,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  
  #define REG_NPU_LOCAL_SRAM		0x0
  
-@@ -174,8 +172,8 @@ static int __airoha_npu_send_msg(struct
+@@ -175,8 +173,8 @@ static int __airoha_npu_send_msg(struct
  	u32 val, offset = 0;
  	int ret;
  
@@ -68,7 +62,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  
  	if (reply && reply_len > len)
  		return -EINVAL;
-@@ -195,6 +193,7 @@ static int __airoha_npu_send_msg(struct
+@@ -196,6 +194,7 @@ static int __airoha_npu_send_msg(struct
  	}
  
  	memcpy(core->buf, data, len);
@@ -76,7 +70,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  
  	regmap_write(npu->regmap, REG_CR_MBQ0_CTRL(0) + offset, core->addr);
  	regmap_write(npu->regmap, REG_CR_MBQ0_CTRL(1) + offset, len);
-@@ -207,12 +206,13 @@ static int __airoha_npu_send_msg(struct
+@@ -208,12 +207,13 @@ static int __airoha_npu_send_msg(struct
  					      REG_CR_MBQ0_CTRL(3) + offset,
  					      val, (val & MBOX_MSG_DONE),
  					      100, 100 * MSEC_PER_SEC);
@@ -96,7 +90,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  
  unlock:
  	spin_unlock_bh(&core->lock);
-@@ -791,6 +791,11 @@ static const struct regmap_config regmap
+@@ -787,6 +787,11 @@ static const struct regmap_config regmap
  	.disable_locking	= true,
  };
  
@@ -108,7 +102,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  static int airoha_npu_probe(struct platform_device *pdev)
  {
  	struct device *dev = &pdev->dev;
-@@ -876,13 +881,29 @@ static int airoha_npu_probe(struct platf
+@@ -872,13 +877,29 @@ static int airoha_npu_probe(struct platf
  	if (err)
  		return err;
  

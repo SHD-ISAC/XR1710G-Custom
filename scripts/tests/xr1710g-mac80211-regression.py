@@ -47,10 +47,11 @@ static struct result select_link(struct ieee80211_sub_if_data *sdata,
                                  struct ieee80211_mgmt *mgmt,
                                  struct params *params, bool mlo_sta,
                                  bool need_offchan) {
-    int link_id = -1;
+    int link_id = -1, sa_link_id = -1;
 '''
 
 MAIN = r'''
+    (void)sa_link_id;
     assert(!rcu_depth);
     return (struct result){link_id, need_offchan};
 }

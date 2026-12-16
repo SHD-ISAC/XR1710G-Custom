@@ -18,8 +18,7 @@ This patch adds:
 Ryan Chen split the bridge support from MediaTek's combined hardware
 offload patch and adapted it for Airoha AN7581 PPE offload. The local
 version is adapted to Linux 6.18.41's nf_flow_table_path.c split.
-Rebased on Linux 6.18.60 and the upstream forward-path failure handling.
-Keep incomplete paths on classic forwarding and release both route references.
+Ported to Linux 6.18.44's nf_flow_table_path.c split in this tree.
 
 Origin: backport, https://git01.mediatek.com/plugins/gitiles/openwrt/feeds/mtk-openwrt-feeds/+/2812cb84/21.02/files/target/linux/mediatek/patches-5.4/999-1718-v6.6-net-netfilter-add-nft-hw-offload.patch
 Link: https://github.com/rchen14b/openwrt_rchen14b/commit/c7abf1928e3af8628697a4abb767193fb2f33366
@@ -38,7 +37,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  
  static enum flow_offload_xmit_type nft_xmit_type(struct dst_entry *dst)
  {
-@@ -41,7 +42,47 @@
+@@ -41,7 +42,46 @@
  	return true;
  }
  
@@ -62,14 +61,13 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 +static bool nft_flow_offload_is_bridging(struct sk_buff *skb)
 +{
 +	struct net_bridge_port *port;
-+	const unsigned char *dmac;
++	unsigned char *dmac = eth_hdr(skb)->h_dest;
 +	bool bridging = false;
 +	u16 vlan_id;
 +
-+	if (!skb_mac_header_was_set(skb) || !netif_is_bridge_port(skb->dev))
++	if (!netif_is_bridge_port(skb->dev))
 +		return false;
 +
-+	dmac = eth_hdr(skb)->h_dest;
 +	rcu_read_lock();
 +	port = br_port_get_rcu(skb->dev);
 +	if (port) {
@@ -87,7 +85,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  				     const struct dst_entry *dst_cache,
  				     const struct nf_conn *ct,
  				     enum ip_conntrack_dir dir, u8 *ha,
-@@ -49,10 +90,6 @@
+@@ -49,10 +89,6 @@
  {
  	const void *daddr = &ct->tuplehash[!dir].tuple.src.u3;
  	struct net_device *dev = dst_cache->dev;
@@ -98,7 +96,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  	struct neighbour *n;
  	u8 nud_state;
  
-@@ -61,6 +98,9 @@
+@@ -61,6 +97,9 @@
  		goto out;
  	}
  
@@ -108,17 +106,15 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  	n = dst_neigh_lookup(dst_cache, daddr);
  	if (!n)
  		return -1;
-@@ -75,9 +115,28 @@
+@@ -75,9 +114,26 @@
  		return -1;
  
  out:
 -	ether_addr_copy(ctx.daddr, ha);
-+	ether_addr_copy(ctx->daddr, ha);
++	return __dev_fill_forward_path(ctx, ha, stack);
++}
  
 -	return dev_fill_forward_path(&ctx, stack);
-+	return dev_fill_forward_path(ctx, stack);
-+}
-+
 +static void nft_br_vlan_dev_fill_forward_path(const struct nft_pktinfo *pkt,
 +					      struct net_device_path_ctx *ctx)
 +{
@@ -139,7 +135,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  }
  
  struct nft_forward_info {
-@@ -106,13 +165,13 @@
+@@ -106,13 +162,13 @@
  
  	for (i = 0; i < stack->num_paths; i++) {
  		path = &stack->path[i];
@@ -154,7 +150,7 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  			if (is_zero_ether_addr(info->h_source))
  				memcpy(info->h_source, path->dev->dev_addr, ETH_ALEN);
  
-@@ -156,10 +215,9 @@
+@@ -156,10 +212,8 @@
  				info->num_encaps++;
  				break;
  			case DEV_PATH_BR_VLAN_UNTAG:
@@ -162,13 +158,12 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 -					return -1;
 -
 -				info->num_encaps--;
-+				/* A VLAN seeded from the bridge ingress is not in encap[]. */
 +				if (info->num_encaps > 0)
 +					info->num_encaps--;
  				break;
  			case DEV_PATH_BR_VLAN_KEEP:
  				break;
-@@ -199,22 +257,44 @@
+@@ -199,22 +253,44 @@
  	return found;
  }
  
@@ -193,7 +188,8 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  
 -	if (nft_dev_fill_forward_path(route, dst, ct, dir, ha, &stack) < 0 ||
 +	memset(ha, 0, sizeof(ha));
-+	if (nft_flow_offload_is_bridging(pkt->skb)) {
++	if (nft_flow_offload_is_bridging(pkt->skb) &&
++	    skb_mac_header_was_set(pkt->skb)) {
 +		eth = eth_hdr(pkt->skb);
 +		skb_dir = CTINFO2DIR(skb_get_nfct(pkt->skb) & NFCT_INFOMASK);
 +		if (skb_dir != dir) {
@@ -203,7 +199,6 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 +			memcpy(ha, eth->h_dest, ETH_ALEN);
 +			memcpy(info.h_source, eth->h_source, ETH_ALEN);
 +		}
-+
 +		nft_br_vlan_dev_fill_forward_path(pkt, &ctx);
 +	}
 +
@@ -216,28 +211,20 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  		return -ENOENT;
  
  	if (info.outdev)
-@@ -238,9 +318,11 @@
+@@ -238,7 +314,7 @@
  	return 0;
  }
  
 -int nft_flow_route(const struct nft_pktinfo *pkt, const struct nf_conn *ct,
--		   struct nf_flow_route *route, enum ip_conntrack_dir dir,
--		   struct nft_flowtable *ft)
-+static int nft_flow_route_routing(const struct nft_pktinfo *pkt,
-+				  const struct nf_conn *ct,
-+				  struct nf_flow_route *route,
-+				  enum ip_conntrack_dir dir,
-+				  struct nft_flowtable *ft)
++static int nft_flow_route_routing(const struct nft_pktinfo *pkt, const struct nf_conn *ct,
+ 		   struct nf_flow_route *route, enum ip_conntrack_dir dir,
+ 		   struct nft_flowtable *ft)
  {
- 	struct dst_entry *this_dst = skb_dst(pkt->skb);
- 	struct dst_entry *other_dst = NULL;
-@@ -280,12 +362,12 @@
- 	nft_default_forward_path(route, this_dst, dir);
+@@ -281,11 +357,11 @@
  	nft_default_forward_path(route, other_dst, !dir);
  
--	if (route->tuple[dir].xmit_type	== FLOW_OFFLOAD_XMIT_NEIGH &&
+ 	if (route->tuple[dir].xmit_type	== FLOW_OFFLOAD_XMIT_NEIGH &&
 -	    nft_dev_forward_path(route, ct, dir, ft) < 0)
-+	if (route->tuple[dir].xmit_type == FLOW_OFFLOAD_XMIT_NEIGH &&
 +	    nft_dev_forward_path(pkt, route, ct, dir, ft) < 0)
  		goto err_dst_release;
  
@@ -247,11 +234,10 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
  		goto err_dst_release;
  
  	return 0;
-@@ -295,4 +377,84 @@
+@@ -295,4 +371,83 @@
  	dst_release(route->tuple[!dir].dst);
  	return -ENOENT;
  }
-+
 +static int nft_flow_route_dir(const struct nft_pktinfo *pkt,
 +			      const struct nf_conn *ct,
 +			      struct nf_flow_route *route,
@@ -304,13 +290,13 @@ Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
 +	if (ret)
 +		goto err_route_dir1;
 +
-+	/* Both directions need complete L2 paths for bridge offload. */
-+	if (route->tuple[dir].xmit_type != FLOW_OFFLOAD_XMIT_NEIGH ||
-+	    route->tuple[!dir].xmit_type != FLOW_OFFLOAD_XMIT_NEIGH ||
-+	    nft_dev_forward_path(pkt, route, ct, dir, ft) < 0 ||
-+	    nft_dev_forward_path(pkt, route, ct, !dir, ft) < 0) {
-+		ret = -ENOENT;
-+		goto err_route_dir2;
++	if (route->tuple[dir].xmit_type == FLOW_OFFLOAD_XMIT_NEIGH &&
++	    route->tuple[!dir].xmit_type == FLOW_OFFLOAD_XMIT_NEIGH) {
++		if (nft_dev_forward_path(pkt, route, ct, dir, ft) ||
++		    nft_dev_forward_path(pkt, route, ct, !dir, ft)) {
++			ret = -ENOENT;
++			goto err_route_dir2;
++		}
 +	}
 +
 +	return 0;
