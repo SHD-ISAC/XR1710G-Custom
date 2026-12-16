@@ -2,11 +2,12 @@
 
 Official OpenWrt main is merged into the XR1710G port originally based on
 YYH's `xr1710g-6.18-integration` branch. The
-[November 26 update](xr1710g-update-2026-11-26.md) includes the upstream
-XR1710G support commit. This fork keeps its own device tree and interface
-names so retained settings continue to address the same ports. See the
-[December 4 update](xr1710g-update-2026-12-04.md) for the latest source
-cutoff and the tests for the built images. Physical-device validation remains pending.
+[December 16 update](xr1710g-update-2026-12-16.md) merges YYH's latest
+`xr1710g-6.18-integration` (`b5153fe809`) and OpenWrt main (`15eec4dfb4`). This
+fork keeps its own device tree and interface names so retained settings
+continue to address the same ports. See the
+[December 16 update](xr1710g-update-2026-12-16.md) for the latest source cutoff
+and CI verification results. Physical-device validation remains pending.
 
 The first October 23 build failed on a superseded mac80211 patch. The
 [follow-up correction](xr1710g-update-2026-10-23.md#follow-up-mac80211-preparation-failure-and-correction)
@@ -33,11 +34,19 @@ the corrected October 6 images; the current source also passes its teardown
 regression cases. The exact failing boot was not logged.
 
 - Device baseline: `c82129e7348fda30b9e2f90572e4f1b3c555c7f2`
-- Official main at the current source cutoff: `a396f3859ab4e20caa882358de7b0bda0dfa6985`
-- Kernel: Linux 6.18.66
-- Wireless: mac80211 backports 7.2; mt76 2026.10.28~0936617d, package release 7
-- mac80211 package release: 21
+- YYH integration baseline at the current source cutoff: `b5153fe8091be17335eca586710defbae8010073`
+- Official main at the current source cutoff: `15eec4dfb4605d4a9fc69a02ffc9f508c5b45843`
+- Kernel: Linux 6.18.67
+- Wireless: mac80211 backports 7.2 (package release 22); mt76 2026-12-09~d51a5f8f
 - Target: `airoha/an7581`, `gemtek_xr1710g-ubi`
+
+## Verified build from December 16
+
+[Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/49744750455/artifacts/16976381199)
+for commit `59473023fa` before December 30, 2026 at 16:07 China time. See the
+[December 16 verification record](xr1710g-update-2026-12-16.md#verified-firmware)
+for image hashes and CI regression results (`forward-path` 11/11, `nft-path` 10/10,
+`dnsmasq` under QEMU, `mt76`, `mac80211`, `firewall4`, `upgrade`, `fan`, `dhcpv6`).
 
 ## Verified build from December 4
 
