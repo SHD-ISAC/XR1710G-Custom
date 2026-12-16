@@ -1,0 +1,31 @@
+From: SHD-ISAC <103013978+SHD-ISAC@users.noreply.github.com>
+Subject: [PATCH] netfilter: flowtable: require neighbor paths on both bridge directions
+
+Both directions of a bridged offload flow must resolve through
+FLOW_OFFLOAD_XMIT_NEIGH and complete nft_dev_forward_path() discovery;
+mixed neighbor/XFRM bridge routes must bail out and release both route
+references cleanly.
+
+--- a/net/netfilter/nf_flow_table_path.c
++++ b/net/netfilter/nf_flow_table_path.c
+@@ -670,13 +670,13 @@ static int nft_flow_route_bridging(const
+ 	if (ret)
+ 		goto err_route_dir1;
+ 
+-	if (route->tuple[dir].xmit_type == FLOW_OFFLOAD_XMIT_NEIGH &&
+-	    route->tuple[!dir].xmit_type == FLOW_OFFLOAD_XMIT_NEIGH) {
+-		if (nft_dev_forward_path(pkt, route, ct, dir, ft, bridge) ||
+-		    nft_dev_forward_path(pkt, route, ct, !dir, ft, bridge)) {
+-			ret = -ENOENT;
+-			goto err_route_dir2;
+-		}
++	/* Both directions need complete L2 paths for bridge offload. */
++	if (route->tuple[dir].xmit_type != FLOW_OFFLOAD_XMIT_NEIGH ||
++	    route->tuple[!dir].xmit_type != FLOW_OFFLOAD_XMIT_NEIGH ||
++	    nft_dev_forward_path(pkt, route, ct, dir, ft, bridge) < 0 ||
++	    nft_dev_forward_path(pkt, route, ct, !dir, ft, bridge) < 0) {
++		ret = -ENOENT;
++		goto err_route_dir2;
+ 	}
+ 
+ 	return 0;
