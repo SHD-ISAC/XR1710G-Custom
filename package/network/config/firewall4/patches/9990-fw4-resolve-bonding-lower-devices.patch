@@ -15,7 +15,7 @@ Signed-off-by: Jihong Min <hurryman2212@gmail.com>
 ---
 --- a/root/usr/share/ucode/fw4.uc
 +++ b/root/usr/share/ucode/fw4.uc
-@@ -481,9 +481,15 @@
+@@ -493,9 +493,15 @@
  		let devtype = devstatus[devname]?.devtype ??
  			match(fs.readfile(`/sys/class/net/${devname}/uevent`), /DEVTYPE=([^\n]+)/)?.[1];
  
@@ -28,6 +28,6 @@ Signed-off-by: Jihong Min <hurryman2212@gmail.com>
  		case 'bridge':
 +		case 'bond':
 +		case 'bonding':
+ 			let lower = [];
  			let e;
  
- 			while ((e = dir.read()) != null)

@@ -267,6 +267,15 @@ def main():
     args = parser.parse_args()
     core = (args.kernel / "net/core/dev.c").read_text()
     ppe = (args.kernel / "drivers/net/ethernet/airoha/airoha_ppe.c").read_text()
+    # Guard against losing 9999-47 PPE flow-stats ownership and locking checks.
+    for marker in (
+        "static bool airoha_ppe_foe_flow_stats_update(",
+        "ppe->foe_owner[iter->hash] != iter",
+        "ppe->foe_owner[e->hash] != e",
+        "airoha_ppe_foe_flow_entry_update(ppe, e, f)",
+    ):
+        if marker not in ppe:
+            raise RuntimeError(f"Missing 9999-47 PPE guard in airoha_ppe.c: {marker}")
     bridge = (args.kernel / "net/bridge/br_device.c").read_text()
     iface = (args.kernel / "net/mac80211/iface.c").read_text()
     wifi = function(iface, "ieee80211_netdev_fill_forward_path")

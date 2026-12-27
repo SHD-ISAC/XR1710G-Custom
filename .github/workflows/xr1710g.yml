@@ -3,10 +3,32 @@ name: XR1710G firmware
 on:
   push:
     branches: [xr1710g-custom]
-    paths-ignore: ['docs/**']
+    paths-ignore:
+      - 'docs/**'
+      - '.github/workflows/build-pr-profile.yml'
+      - '.github/workflows/coverity.yml'
+      - '.github/workflows/kernel.yml'
+      - '.github/workflows/label-kernel.yml'
+      - '.github/workflows/label-target.yml'
+      - '.github/workflows/llm-review.yml'
+      - '.github/workflows/packages.yml'
+      - '.github/workflows/push-containers.yml'
+      - '.github/workflows/toolchain.yml'
+      - '.github/workflows/tools.yml'
   pull_request:
     branches: [xr1710g-custom, xr1710g-6.18-integration]
-    paths-ignore: ['docs/**']
+    paths-ignore:
+      - 'docs/**'
+      - '.github/workflows/build-pr-profile.yml'
+      - '.github/workflows/coverity.yml'
+      - '.github/workflows/kernel.yml'
+      - '.github/workflows/label-kernel.yml'
+      - '.github/workflows/label-target.yml'
+      - '.github/workflows/llm-review.yml'
+      - '.github/workflows/packages.yml'
+      - '.github/workflows/push-containers.yml'
+      - '.github/workflows/toolchain.yml'
+      - '.github/workflows/tools.yml'
   workflow_dispatch:
 
 permissions:

@@ -51,7 +51,7 @@ Assisted-by: Codex:GPT-5.6-sol
  struct airoha_pinctrl_match_data {
  	const char *chip_scu_compatible;
  	const struct airoha_pinctrl_iomux *iomux_info;
-@@ -189,6 +196,8 @@ struct airoha_pinctrl_match_data {
+@@ -188,6 +195,8 @@ struct airoha_pinctrl_match_data {
  	const unsigned int num_hwinit_regs;
  	/* number of GPIOs wired to the interrupt controller */
  	const unsigned int num_irq_pins;
@@ -62,8 +62,8 @@ Assisted-by: Codex:GPT-5.6-sol
  int airoha_pinctrl_probe(struct platform_device *pdev);
 --- a/drivers/pinctrl/airoha/pinctrl-airoha.c
 +++ b/drivers/pinctrl/airoha/pinctrl-airoha.c
-@@ -413,6 +413,46 @@ static int airoha_pinmux_set_pin_modes(s
- 	return 0;
+@@ -98,6 +98,46 @@ static int airoha_convert_pin_to_reg_off
+ 	return pin - range->pin_base;
  }
  
 +static int airoha_pinmux_force_gpio(struct pinctrl_dev *pctrl_dev,
@@ -106,10 +106,10 @@ Assisted-by: Codex:GPT-5.6-sol
 +	return 0;
 +}
 +
- static int airoha_pinmux_gpio_request_enable(struct pinctrl_dev *pctrl_dev,
- 					     struct pinctrl_gpio_range *range,
- 					     unsigned int pin)
-@@ -420,7 +460,7 @@ static int airoha_pinmux_gpio_request_en
+ /* gpio callbacks */
+ static int airoha_gpio_set(struct gpio_chip *chip, unsigned int gpio,
+ 			   int value)
+@@ -429,7 +469,7 @@ static int airoha_pinmux_gpio_request_en
  	struct airoha_pinctrl *pinctrl = pinctrl_dev_get_drvdata(pctrl_dev);
  
  	if (!pinctrl->iomux_info)
@@ -118,7 +118,7 @@ Assisted-by: Codex:GPT-5.6-sol
  
  	return airoha_pinmux_set_pin_mode(pinctrl, pin,
  					  pinctrl->iomux_info->gpio_mode);
-@@ -482,6 +522,15 @@ static int airoha_pinmux_set_mux(struct
+@@ -489,6 +529,16 @@ static int airoha_pinmux_set_mux(struct
  				break;
  			}
  		}
@@ -131,6 +131,7 @@ Assisted-by: Codex:GPT-5.6-sol
 +			if (err)
 +				return err;
 +		}
++
  		return 0;
  	}
  
@@ -145,7 +146,7 @@ Assisted-by: Codex:GPT-5.6-sol
  /* LED MAP */
  #define REG_LAN_LED0_MAPPING			0x027c
  #define REG_LAN_LED1_MAPPING			0x0280
-@@ -1471,6 +1473,21 @@ static const struct airoha_pinctrl_hwinit_regs hwinit_regs[] = {
+@@ -1473,6 +1475,21 @@ static const struct airoha_pinctrl_hwini
  	{ REG_GPIO_PON_MODE, 0 },
  	{ REG_NPU_UART_EN, 0 },
  	{ REG_FORCE_GPIO_EN, 0 },
@@ -167,12 +168,12 @@ Assisted-by: Codex:GPT-5.6-sol
  };
  
  static const struct airoha_pinctrl_match_data pinctrl_match_data = {
-@@ -1484,6 +1501,8 @@ static const struct airoha_pinctrl_match_data pinctrl_match_data = {
- 	.num_funcs = ARRAY_SIZE(pinctrl_funcs),
+@@ -1488,6 +1505,8 @@ static const struct airoha_pinctrl_match
  	.hwinit_regs = hwinit_regs,
  	.num_hwinit_regs = ARRAY_SIZE(hwinit_regs),
+ 	.num_irq_pins = AIROHA_NUM_PINS,
 +	.force_gpio_ranges = force_gpio_ranges,
 +	.num_force_gpio_ranges = ARRAY_SIZE(force_gpio_ranges),
- 	.num_irq_pins = AIROHA_NUM_PINS,
  	.confs_info = {
  		[AIROHA_PINCTRL_CONFS_PULLUP] = {
+ 			.confs = pinctrl_pullup_conf,
