@@ -40,13 +40,16 @@ regression cases. The exact failing boot was not logged.
 - Wireless: mac80211 backports 7.2 (package release 22); mt76 2026-12-09~d51a5f8f
 - Target: `airoha/an7581`, `gemtek_xr1710g-ubi`
 
-## Verified build from December 16
+## Verified build from December 17 (`b4a48bb788`)
 
-[Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/49744750455/artifacts/16976381199)
-for commit `59473023fa` before December 30, 2026 at 16:07 China time. See the
+[Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/49993945896/artifacts/17090093166)
+for commit `b4a48bb788` (`r39697-b4a48bb788`, ZIP SHA256
+`76edac88ba4ec0aeab18e3a2bbb511f24f38520fced11ec241ab8034f6823e4f`) before
+December 31, 2026 at 15:14 China time (`2026-12-31T07:14:12Z`). See the
 [December 16 verification record](xr1710g-update-2026-12-16.md#verified-firmware)
-for image hashes and CI regression results (`forward-path` 11/11, `nft-path` 10/10,
-`dnsmasq` under QEMU, `mt76`, `mac80211`, `firewall4`, `upgrade`, `fan`, `dhcpv6`).
+for image hashes, CI regression results (`forward-path` 11/11, `nft-path` 10/10,
+`dnsmasq` under QEMU, `mt76`, `mac80211`, `firewall4`, `upgrade`, `fan`, `dhcpv6`),
+and the verified `sha_pinning_required: true` repository policy.
 
 ## Verified build from December 4
 
