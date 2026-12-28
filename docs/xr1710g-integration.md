@@ -2,12 +2,13 @@
 
 Official OpenWrt main is merged into the XR1710G port originally based on
 YYH's `xr1710g-6.18-integration` branch. The
-[December 16 update](xr1710g-update-2026-12-16.md) merges YYH's latest
-`xr1710g-6.18-integration` (`b5153fe809`) and OpenWrt main (`15eec4dfb4`). This
-fork keeps its own device tree and interface names so retained settings
-continue to address the same ports. See the
-[December 16 update](xr1710g-update-2026-12-16.md) for the latest source cutoff
-and CI verification results. Physical-device validation remains pending.
+[December 27 update](xr1710g-update-2026-12-27.md) merges OpenWrt main
+(`7aa56224d9`) and ports targeted fixes from YYH's rebased
+`xr1710g-6.18-integration` (`42c2108cf6`). This fork keeps its own device tree
+and interface names so retained settings continue to address the same ports.
+See the [December 27 update](xr1710g-update-2026-12-27.md) for the latest
+source cutoff and CI verification results. Physical-device validation remains
+pending.
 
 The first October 23 build failed on a superseded mac80211 patch. The
 [follow-up correction](xr1710g-update-2026-10-23.md#follow-up-mac80211-preparation-failure-and-correction)
@@ -34,13 +35,24 @@ the corrected October 6 images; the current source also passes its teardown
 regression cases. The exact failing boot was not logged.
 
 - Device baseline: `c82129e7348fda30b9e2f90572e4f1b3c555c7f2`
-- YYH integration baseline at the current source cutoff: `b5153fe8091be17335eca586710defbae8010073`
-- Official main at the current source cutoff: `15eec4dfb4605d4a9fc69a02ffc9f508c5b45843`
-- Kernel: Linux 6.18.67
-- Wireless: mac80211 backports 7.2 (package release 22); mt76 2026-12-09~d51a5f8f
+- YYH targeted-port baseline: `42c2108cf6f3d0ba9840df3f7e7b78764b2176ea`
+- Official main at the current source cutoff: `7aa56224d9bb496e68e4f3461895b50acb59e2f4`
+- Kernel: Linux 6.18.68
+- Wireless: mac80211 backports 7.2 (package release 25); mt76 2026-12-17~8ff5a5a1
 - Target: `airoha/an7581`, `gemtek_xr1710g-ubi`
 
-## Verified build from December 17 (`b4a48bb788`)
+## Verified build from December 27 (`1bee6e893e`)
+
+[Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/52146694436/artifacts/17994256120)
+for commit `1bee6e893e` (`35,285,207` bytes, ZIP SHA256
+`c264fb3f9e5f894e747b8e2556f36e72d8cb05029fda72f8b4b1ba58661a5546`) before
+January 11, 2027 at 02:46 China time (`2027-01-10T18:46:48Z`). See the
+[December 27 verification record](xr1710g-update-2026-12-27.md#verified-firmware)
+for merged upstream baselines, refreshed feeds, CI workflow hardening, and
+21/21 passing steps in run `52146694436` (cold-cache build in `65m43s`, new
+`build-tools-cache` saved).
+
+## Previous build from December 17 (`b4a48bb788`)
 
 [Download the firmware](https://github.com/SHD-ISAC/XR1710G-Custom/actions/runs/49993945896/artifacts/17090093166)
 for commit `b4a48bb788` (`r39697-b4a48bb788`, ZIP SHA256
